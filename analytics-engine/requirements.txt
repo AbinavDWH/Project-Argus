@@ -1,0 +1,5 @@
+pika
+pymongo
+tree-sitter
+requests
+python-dotenv

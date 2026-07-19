@@ -1,0 +1,2424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EngineerPulse — Performance Review Console</title>
+  <meta name="description" content="Engineering Intelligence Platform — Phase 4 Production Console. RBAC, drill-down, shadow mode calibration, human-in-the-loop review.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="/vendor/chart.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --sidebar: #0F1117;
+      --sidebar-hover: #1A1D27;
+      --sidebar-active: #242735;
+      --canvas: #FFFFFF;
+      --canvas-alt: #F7F8FA;
+      --teal: #00C9A7;
+      --teal-dim: rgba(0,201,167,0.12);
+      --teal-subtle: rgba(0,201,167,0.05);
+      --amber: #F5A623;
+      --amber-dim: rgba(245,166,35,0.12);
+      --blue: #3B82F6;
+      --blue-dim: rgba(59,130,246,0.12);
+      --purple: #8B5CF6;
+      --purple-dim: rgba(139,92,246,0.12);
+      --red: #EF4444;
+      --red-dim: rgba(239,68,68,0.10);
+      --green: #22C55E;
+      --green-dim: rgba(34,197,94,0.10);
+      --gray: #6B7280;
+      --text-primary: #111827;
+      --text-secondary: #6B7280;
+      --text-tertiary: #9CA3AF;
+      --border: #E5E7EB;
+      --sidebar-width: 240px;
+      --font-sans: 'Inter', -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+    }
+    html { font-size: 14px; }
+    body { font-family: var(--font-sans); background: var(--canvas); color: var(--text-primary); min-height: 100vh; overflow-x: hidden; }
+
+    /* ── Login Overlay ────────────────────────────────── */
+    .login-overlay {
+      position: fixed; inset: 0; z-index: 1000;
+      background: var(--sidebar);
+      display: flex; align-items: center; justify-content: center;
+      transition: opacity 0.35s, visibility 0.35s;
+    }
+    .login-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    .login-box { text-align: center; max-width: 640px; width: 100%; padding: 0 20px; }
+    .login-box h1 { font-size: 1.71rem; font-weight: 800; color: #fff; letter-spacing: -0.03em; margin-bottom: 4px; }
+    .login-box .login-sub { font-size: 0.86rem; color: var(--text-tertiary); margin-bottom: 40px; }
+    .login-box .login-sub em { color: var(--teal); font-style: normal; font-weight: 600; }
+    .login-roles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .login-role {
+      background: var(--sidebar-hover); border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 12px; padding: 28px 20px; cursor: pointer;
+      transition: all 0.2s; text-align: center;
+    }
+    .login-role:hover { border-color: rgba(255,255,255,0.15); transform: translateY(-2px); }
+    .login-role-icon { font-size: 2rem; margin-bottom: 12px; }
+    .login-role-title { font-size: 0.93rem; font-weight: 700; color: #fff; margin-bottom: 4px; }
+    .login-role-desc { font-size: 0.71rem; color: var(--text-tertiary); line-height: 1.5; }
+    .login-role[data-role="junior"] .login-role-icon { color: var(--gray); }
+    .login-role[data-role="manager"] .login-role-icon { color: var(--blue); }
+    .login-role[data-role="director"] .login-role-icon { color: var(--purple); }
+
+    /* ── Role Banner ──────────────────────────────────── */
+    .role-banner {
+      display: none; padding: 6px 32px; font-size: 0.71rem; font-weight: 600;
+      letter-spacing: 0.04em; text-transform: uppercase;
+      align-items: center; gap: 8px; justify-content: space-between;
+    }
+    .role-banner.visible { display: flex; }
+    .role-banner.junior { background: var(--gray); color: #fff; }
+    .role-banner.manager { background: var(--blue); color: #fff; }
+    .role-banner.director { background: var(--purple); color: #fff; }
+    .role-banner-left { display: flex; align-items: center; gap: 8px; }
+    .role-banner .principle {
+      font-family: var(--font-mono); font-size: 0.64rem; opacity: 0.7;
+      font-weight: 400; text-transform: none; letter-spacing: 0;
+    }
+    .role-switch-btn {
+      font-family: var(--font-mono); font-size: 0.64rem; background: rgba(255,255,255,0.15);
+      border: none; color: #fff; padding: 3px 10px; border-radius: 4px; cursor: pointer;
+      transition: background 0.15s;
+    }
+    .role-switch-btn:hover { background: rgba(255,255,255,0.25); }
+
+    /* ── Sidebar ──────────────────────────────────────── */
+    .sidebar {
+      width: var(--sidebar-width); min-height: 100vh; background: var(--sidebar); color: #fff;
+      display: flex; flex-direction: column; position: fixed; top: 0; left: 0; z-index: 100;
+      transition: transform 0.25s ease;
+    }
+    .sidebar-brand { padding: 24px 20px 20px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    .sidebar-brand h1 { font-size: 1rem; font-weight: 700; letter-spacing: -0.02em; }
+    .sidebar-brand span { display: block; font-size: 0.71rem; color: var(--text-tertiary); margin-top: 2px; text-transform: uppercase; letter-spacing: 0.08em; }
+    .sidebar-nav { flex: 1; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; }
+    .sidebar-nav a {
+      display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+      color: rgba(255,255,255,0.55); text-decoration: none; font-size: 0.86rem;
+      font-weight: 500; border-radius: 6px; transition: background 0.15s, color 0.15s;
+    }
+    .sidebar-nav a:hover { background: var(--sidebar-hover); color: rgba(255,255,255,0.85); }
+    .sidebar-nav a.active { background: var(--sidebar-active); color: #fff; }
+    .sidebar-nav a svg { width: 18px; height: 18px; flex-shrink: 0; opacity: 0.6; }
+    .sidebar-nav a.active svg { opacity: 1; }
+    .sidebar-nav a.role-hidden { display: none; }
+    .sidebar-section-label { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.1em; color: rgba(255,255,255,0.25); padding: 20px 12px 6px; font-weight: 600; }
+    .sidebar-section-label.role-hidden { display: none; }
+    .sidebar-footer { padding: 16px 20px; border-top: 1px solid rgba(255,255,255,0.06); font-size: 0.71rem; color: rgba(255,255,255,0.25); }
+    .sidebar-footer .version { font-family: var(--font-mono); font-size: 0.68rem; }
+    .sidebar-toggle { display: none; position: fixed; top: 12px; left: 12px; z-index: 200; background: var(--sidebar); border: none; color: #fff; width: 40px; height: 40px; border-radius: 8px; cursor: pointer; align-items: center; justify-content: center; }
+    .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 90; }
+
+    /* ── App Shell ─────────────────────────────────────── */
+    .app-shell { display: none; min-height: 100vh; }
+    .app-shell.visible { display: flex; }
+    .main { margin-left: var(--sidebar-width); flex: 1; min-height: 100vh; display: flex; flex-direction: column; }
+    .topbar {
+      padding: 20px 32px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--canvas); position: sticky; top: 0; z-index: 50;
+    }
+    .topbar-left h2 { font-size: 1.14rem; font-weight: 700; letter-spacing: -0.01em; }
+    .topbar-left p { font-size: 0.79rem; color: var(--text-secondary); margin-top: 1px; }
+    .topbar-right { display: flex; align-items: center; gap: 8px; }
+    .phase-badge { font-family: var(--font-mono); font-size: 0.68rem; font-weight: 600; padding: 4px 10px; border-radius: 4px; background: var(--teal-dim); color: var(--teal); text-transform: uppercase; letter-spacing: 0.04em; }
+    .content { padding: 28px 32px 48px; display: flex; flex-direction: column; gap: 32px; }
+    .section-header { font-size: 0.79rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-secondary); margin-bottom: 12px; }
+    .section-view { display: none; }
+    .section-view.visible { display: block; }
+
+    /* ── Cards / Common ────────────────────────────────── */
+    .card { border: 1px solid var(--border); border-radius: 8px; background: var(--canvas); overflow: hidden; }
+    .card-header { padding: 14px 20px; background: var(--canvas-alt); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .card-body { padding: 20px; }
+    .metric-val { font-family: var(--font-mono); font-weight: 500; }
+    .ai-tag { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 0.64rem; color: var(--teal); }
+    .ai-principle { font-family: var(--font-mono); font-size: 0.64rem; color: var(--text-tertiary); font-style: italic; }
+
+    /* ── Chart containers ──────────────────────────────── */
+    .chart-card { border: 1px solid var(--border); border-radius: 8px; padding: 24px; background: var(--canvas); }
+    .chart-card canvas { width: 100% !important; height: 240px !important; }
+    .chart-card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .chart-title { font-size: 0.86rem; font-weight: 600; }
+    .download-btn {
+      font-family: var(--font-mono); font-size: 0.68rem; padding: 4px 10px;
+      border: 1px solid var(--border); border-radius: 4px; background: var(--canvas);
+      color: var(--text-secondary); cursor: pointer; transition: all 0.15s;
+    }
+    .download-btn:hover { border-color: var(--teal); color: var(--teal); }
+
+    /* ── Impact Matrix ────────────────────────────────── */
+    .matrix-toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+    .toggle-btn {
+      display: flex; align-items: center; gap: 6px; font-size: 0.75rem;
+      color: var(--text-secondary); cursor: pointer; user-select: none;
+    }
+    .toggle-btn input[type="checkbox"] { accent-color: var(--teal); width: 14px; height: 14px; cursor: pointer; }
+    .matrix-grid { display: grid; grid-template-columns: 1fr 340px; gap: 24px; }
+    .dev-detail-panel { border: 1px solid var(--border); border-radius: 8px; max-height: 480px; overflow-y: auto; }
+    .dev-detail-panel::-webkit-scrollbar { width: 5px; }
+    .dev-detail-panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    .dev-detail-empty { padding: 48px 20px; text-align: center; color: var(--text-tertiary); font-size: 0.79rem; }
+    .dev-detail-header { padding: 16px 20px; border-bottom: 1px solid var(--border); background: var(--canvas-alt); }
+    .dev-detail-header .dev-uuid { font-family: var(--font-mono); font-size: 1rem; font-weight: 600; }
+    .dev-detail-header .dev-sub { font-size: 0.71rem; color: var(--text-tertiary); margin-top: 2px; }
+    .dev-detail-body { padding: 16px 20px; }
+    .dev-stat { display: flex; justify-content: space-between; padding: 5px 0; font-size: 0.79rem; }
+    .dev-stat-label { color: var(--text-secondary); }
+    .dev-stat-val { font-family: var(--font-mono); font-weight: 500; }
+    .dev-actions { padding: 16px 20px; border-top: 1px solid var(--border); display: flex; gap: 8px; flex-wrap: wrap; }
+    .flag-btn {
+      font-family: var(--font-sans); font-size: 0.75rem; font-weight: 600;
+      padding: 7px 14px; border: 1px solid var(--amber); border-radius: 6px;
+      background: var(--canvas); color: var(--amber); cursor: pointer; transition: all 0.15s;
+    }
+    .flag-btn:hover { background: var(--amber-dim); }
+    .flag-btn.flagged { background: var(--amber-dim); cursor: default; pointer-events: none; }
+    .dossier-btn {
+      font-family: var(--font-sans); font-size: 0.75rem; font-weight: 600;
+      padding: 7px 14px; border: 1px solid var(--border); border-radius: 6px;
+      background: var(--canvas); color: var(--text-primary); cursor: pointer; transition: all 0.15s;
+    }
+    .dossier-btn:hover { border-color: var(--teal); color: var(--teal); }
+    .review-btn {
+      font-family: var(--font-sans); font-size: 0.75rem; font-weight: 600;
+      padding: 7px 14px; border: none; border-radius: 6px;
+      background: var(--teal); color: #fff; cursor: pointer; transition: all 0.15s;
+    }
+    .review-btn:hover { background: #00b396; }
+    .quadrant-labels { position: absolute; inset: 48px 24px 48px 56px; pointer-events: none; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+    .q-label { display: flex; padding: 8px 12px; font-size: 0.64rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.6; }
+    .q-label.q-tl { color: var(--text-tertiary); align-items: flex-start; justify-content: flex-start; }
+    .q-label.q-tr { color: var(--teal); align-items: flex-start; justify-content: flex-end; text-align: right; }
+    .q-label.q-bl { color: var(--red); align-items: flex-end; justify-content: flex-start; }
+    .q-label.q-br { color: var(--amber); align-items: flex-end; justify-content: flex-end; text-align: right; }
+
+    /* ── Junior Summary ────────────────────────────────── */
+    .junior-card { border: 1px solid var(--border); border-radius: 8px; padding: 28px; max-width: 600px; }
+    .junior-card h3 { font-size: 1rem; font-weight: 700; margin-bottom: 4px; }
+    .junior-card .jr-uuid { font-family: var(--font-mono); font-size: 0.86rem; color: var(--teal); margin-bottom: 16px; }
+    .junior-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+    .junior-stat { padding: 12px; border: 1px solid var(--border); border-radius: 6px; }
+    .junior-stat-label { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-tertiary); margin-bottom: 4px; }
+    .junior-stat-val { font-family: var(--font-mono); font-size: 1.28rem; font-weight: 600; }
+
+    /* ── Review Workflow ───────────────────────────────── */
+    .review-selector { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+    .review-select { font-family: var(--font-mono); font-size: 0.79rem; padding: 7px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--canvas); cursor: pointer; outline: none; }
+    .review-select:focus { border-color: var(--teal); }
+    .review-progress { display: flex; align-items: center; gap: 0; margin-bottom: 28px; padding: 0 4px; }
+    .review-step-dot {
+      width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      font-family: var(--font-mono); font-size: 0.79rem; font-weight: 600; flex-shrink: 0;
+      border: 2px solid var(--border); background: var(--canvas); color: var(--text-tertiary);
+      transition: all 0.2s; position: relative;
+    }
+    .review-step-dot.active { border-color: var(--teal); color: var(--teal); background: var(--teal-dim); }
+    .review-step-dot.done { border-color: var(--teal); background: var(--teal); color: #fff; }
+    .review-step-dot.locked { opacity: 0.4; }
+    .review-step-line { flex: 1; height: 2px; background: var(--border); transition: background 0.3s; }
+    .review-step-line.done { background: var(--teal); }
+    .review-step-labels { display: flex; justify-content: space-between; margin-top: 8px; margin-bottom: 20px; padding: 0 4px; }
+    .review-step-label { font-size: 0.64rem; color: var(--text-tertiary); text-align: center; width: 80px; }
+    .review-step-label.active { color: var(--teal); font-weight: 600; }
+    .review-pane { border: 1px solid var(--border); border-radius: 8px; padding: 24px; min-height: 240px; }
+    .review-pane h3 { font-size: 0.93rem; font-weight: 600; margin-bottom: 4px; }
+    .review-pane .step-desc { font-size: 0.79rem; color: var(--text-secondary); margin-bottom: 16px; }
+    .review-pane .review-text { font-size: 0.86rem; line-height: 1.65; color: var(--text-secondary); margin-bottom: 12px; }
+    .evidence-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .evidence-item {
+      display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+      border: 1px solid var(--border); border-radius: 6px; font-size: 0.79rem;
+    }
+    .evidence-type {
+      font-family: var(--font-mono); font-size: 0.64rem; font-weight: 600; padding: 1px 6px;
+      border-radius: 3px; text-transform: uppercase;
+    }
+    .evidence-type.pr { background: var(--teal-dim); color: var(--teal); }
+    .evidence-type.commit { background: var(--blue-dim); color: var(--blue); }
+    .evidence-type.jira { background: var(--amber-dim); color: var(--amber); }
+    .evidence-ref { font-family: var(--font-mono); font-size: 0.71rem; color: var(--teal); }
+    .manager-textarea {
+      width: 100%; min-height: 120px; padding: 12px; border: 1px solid var(--border);
+      border-radius: 6px; font-family: var(--font-sans); font-size: 0.86rem;
+      color: var(--text-primary); resize: vertical; outline: none; transition: border-color 0.15s;
+    }
+    .manager-textarea:focus { border-color: var(--teal); }
+    .rating-options { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+    .rating-option {
+      padding: 12px 24px; border: 2px solid var(--border); border-radius: 8px;
+      font-size: 0.86rem; font-weight: 600; cursor: pointer; transition: all 0.15s;
+      background: var(--canvas); text-align: center; min-width: 140px;
+    }
+    .rating-option:hover { border-color: var(--text-tertiary); }
+    .rating-option.selected.exceeds { border-color: var(--teal); background: var(--teal-dim); color: var(--teal); }
+    .rating-option.selected.meets { border-color: var(--blue); background: var(--blue-dim); color: var(--blue); }
+    .rating-option.selected.below { border-color: var(--amber); background: var(--amber-dim); color: var(--amber); }
+    .rating-option.locked { opacity: 0.35; pointer-events: none; }
+    .confirm-row {
+      display: flex; align-items: flex-start; gap: 12px; padding: 16px;
+      border: 1px solid var(--border); border-radius: 8px; background: var(--canvas-alt); margin-bottom: 16px;
+    }
+    .confirm-row input[type="checkbox"] {
+      width: 24px; height: 24px; accent-color: var(--teal); cursor: pointer; flex-shrink: 0; margin-top: 2px;
+    }
+    .confirm-row label {
+      font-size: 0.86rem; line-height: 1.6; color: var(--text-primary); cursor: pointer;
+    }
+    .step-nav { display: flex; gap: 8px; margin-top: 16px; }
+    .step-btn {
+      font-family: var(--font-sans); font-size: 0.79rem; font-weight: 600;
+      padding: 8px 20px; border-radius: 6px; cursor: pointer; transition: all 0.15s;
+    }
+    .step-btn.primary { background: var(--teal); color: #fff; border: none; }
+    .step-btn.primary:hover { background: #00b396; }
+    .step-btn.primary:disabled { opacity: 0.4; cursor: not-allowed; }
+    .step-btn.secondary { background: var(--canvas); color: var(--text-secondary); border: 1px solid var(--border); }
+    .step-btn.secondary:hover { border-color: var(--text-secondary); }
+    .step-btn.submit { background: var(--teal); color: #fff; border: none; font-size: 0.93rem; padding: 12px 32px; }
+    .step-btn.submit:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* ── Shadow Mode ──────────────────────────────────── */
+    .shadow-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
+    .shadow-stat { padding: 16px; border: 1px solid var(--border); border-radius: 8px; }
+    .shadow-stat-label { font-size: 0.71rem; color: var(--text-tertiary); margin-bottom: 4px; }
+    .shadow-stat-val { font-family: var(--font-mono); font-size: 1.43rem; font-weight: 600; }
+    .shadow-stat-sub { font-size: 0.68rem; color: var(--text-tertiary); margin-top: 2px; }
+    .table-container { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .table-container table { width: 100%; border-collapse: collapse; }
+    .table-container thead { background: var(--canvas-alt); }
+    .table-container th {
+      padding: 10px 16px; font-size: 0.71rem; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--text-secondary); text-align: left;
+      border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    .table-container td { padding: 12px 16px; font-size: 0.86rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    .table-container tr:last-child td { border-bottom: none; }
+    .table-container tbody tr.disagree { background: var(--red-dim); }
+    .delta-badge { font-family: var(--font-mono); font-size: 0.71rem; font-weight: 600; padding: 2px 8px; border-radius: 3px; }
+    .delta-badge.match { background: var(--green-dim); color: var(--green); }
+    .delta-badge.close { background: var(--amber-dim); color: var(--amber); }
+    .delta-badge.far { background: var(--red-dim); color: var(--red); }
+
+    /* ── Aggregate Trends ─────────────────────────────── */
+    .trends-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+
+    /* ── Toast ─────────────────────────────────────────── */
+    .toast {
+      position: fixed; bottom: 32px; right: 32px; z-index: 9999;
+      padding: 12px 20px; border-radius: 8px; font-size: 0.86rem; font-weight: 600;
+      background: var(--sidebar); color: #fff;
+      transform: translateY(100px); opacity: 0; transition: all 0.3s;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .toast.visible { transform: translateY(0); opacity: 1; }
+    .toast .toast-icon { color: var(--teal); }
+
+    /* ── Responsive ────────────────────────────────────── */
+    @media (max-width: 1200px) {
+      .matrix-grid { grid-template-columns: 1fr; }
+      .trends-grid { grid-template-columns: 1fr; }
+      .shadow-stats { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 768px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .sidebar-toggle { display: flex; }
+      .sidebar-overlay.open { display: block; }
+      .main { margin-left: 0; }
+      .topbar { padding: 16px 20px; padding-left: 60px; }
+      .content { padding: 20px 16px 40px; }
+      .login-roles { grid-template-columns: 1fr; }
+      .shadow-stats { grid-template-columns: 1fr; }
+      .junior-stats { grid-template-columns: 1fr; }
+    }
+/* ── AI Chat ──────────────────────────────────────── */
+.chat-container {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 220px);
+  min-height: 400px;
+  background: var(--canvas);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.chat-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--text-secondary);
+}
+
+.chat-welcome-icon { font-size: 2.5rem; margin-bottom: 12px; }
+.chat-welcome h3 { font-size: 1.14rem; font-weight: 700; color: var(--text-primary); margin-bottom: 6px; }
+.chat-welcome p { font-size: 0.86rem; max-width: 420px; line-height: 1.6; }
+
+.chat-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+  justify-content: center;
+}
+
+.chat-suggestion {
+  font-family: var(--font-sans);
+  font-size: 0.79rem;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--canvas);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.chat-suggestion:hover {
+  border-color: var(--teal);
+  color: var(--teal);
+  background: var(--teal-dim);
+}
+
+.chat-msg {
+  display: flex;
+  gap: 12px;
+  max-width: 85%;
+  animation: msgFadeIn 0.25s ease;
+}
+
+.chat-msg.user { align-self: flex-end; flex-direction: row-reverse; }
+
+.chat-msg-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.79rem;
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+.chat-msg.user .chat-msg-avatar { background: var(--blue-dim); color: var(--blue); }
+.chat-msg.ai .chat-msg-avatar { background: var(--teal-dim); color: var(--teal); }
+
+.chat-msg-content {
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.86rem;
+  line-height: 1.65;
+}
+
+.chat-msg.user .chat-msg-content {
+  background: var(--blue-dim);
+  color: var(--text-primary);
+  border-bottom-right-radius: 2px;
+}
+
+.chat-msg.ai .chat-msg-content {
+  background: var(--canvas-alt);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  border-bottom-left-radius: 2px;
+}
+
+.chat-msg.ai .chat-msg-content strong { font-weight: 600; }
+.chat-msg.ai .chat-msg-content code {
+  font-family: var(--font-mono);
+  font-size: 0.79rem;
+  background: rgba(0,0,0,0.05);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.chat-input-area {
+  border-top: 1px solid var(--border);
+  padding: 12px 16px;
+  background: var(--canvas-alt);
+}
+
+.chat-model-select {
+  margin-bottom: 8px;
+}
+
+.chat-toggle-btn {
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--canvas);
+  color: var(--text-secondary);
+  cursor: pointer;
+  margin-left: 8px;
+}
+.chat-toggle-btn[data-thinking="true"] {
+  background: var(--teal-dim);
+  color: var(--teal);
+  border-color: var(--teal);
+}
+.ai-think {
+  font-family: var(--font-mono);
+  font-size: 0.79rem;
+  color: var(--text-tertiary);
+  background: var(--canvas-alt);
+  padding: 10px;
+  border-left: 3px solid var(--border);
+  margin-bottom: 12px;
+  border-radius: 4px;
+}
+.chat-model-dropdown {
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--canvas);
+  color: var(--text-secondary);
+}
+
+.chat-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.chat-input {
+  flex: 1;
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--text-primary);
+  resize: none;
+  outline: none;
+  min-height: 42px;
+  max-height: 120px;
+  transition: border-color 0.15s;
+}
+
+.chat-input:focus { border-color: var(--teal); }
+
+.chat-send-btn {
+  width: 42px;
+  height: 42px;
+  border: none;
+  border-radius: 8px;
+  background: var(--teal);
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.15s;
+}
+
+.chat-send-btn:hover { background: #00b396; }
+.chat-send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.chat-draw-btn {
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--text-primary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.15s;
+}
+.chat-draw-btn:hover { background: var(--canvas-alt); border-color: var(--teal); }
+.chat-draw-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.chat-streaming-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  background: var(--teal);
+  margin-left: 1px;
+  animation: chatCursorBlink 0.8s ease infinite;
+  vertical-align: text-bottom;
+}
+
+@keyframes chatCursorBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+@keyframes msgFadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.chat-thinking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  font-size: 0.79rem;
+  color: var(--text-tertiary);
+}
+
+.chat-thinking-dots {
+  display: flex;
+  gap: 3px;
+}
+
+.chat-thinking-dots span {
+  width: 6px;
+  height: 6px;
+  background: var(--teal);
+  border-radius: 50%;
+  animation: dotPulse 1.4s infinite ease-in-out;
+}
+
+.chat-thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
+.chat-thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes dotPulse {
+  0%, 80%, 100% { opacity: 0.2; transform: scale(0.8); }
+  40% { opacity: 1; transform: scale(1); }
+}
+
+/* ── Session RAG Panel ─────────────────────────────── */
+.exec-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--canvas-alt);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.exec-toolbar-btn {
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--canvas);
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.exec-toolbar-btn:hover {
+  border-color: var(--purple);
+  color: var(--purple);
+  background: var(--purple-dim);
+}
+.exec-toolbar-btn.active {
+  background: var(--purple-dim);
+  color: var(--purple);
+  border-color: var(--purple);
+}
+.exec-toolbar-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.exec-toolbar-search {
+  flex: 1;
+  min-width: 160px;
+  font-family: var(--font-sans);
+  font-size: 0.79rem;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--canvas);
+  color: var(--text-primary);
+  outline: none;
+  transition: border-color 0.15s;
+}
+.exec-toolbar-search:focus { border-color: var(--purple); }
+.exec-toolbar-search::placeholder { color: var(--text-tertiary); }
+
+/* ── Auto-save indicator ─────────────────────── */
+.autosave-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  transition: color 0.2s;
+}
+.autosave-status.saved { color: var(--green, #22c55e); }
+.autosave-status.saving { color: var(--purple); }
+.autosave-status.temp { color: var(--text-tertiary); font-style: italic; }
+.autosave-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+  transition: background 0.2s;
+}
+.autosave-status.saved .autosave-dot { background: var(--green, #22c55e); }
+.autosave-status.saving .autosave-dot { background: var(--purple); animation: autosavePulse 0.8s ease infinite; }
+.autosave-status.temp .autosave-dot { background: var(--text-tertiary); }
+@keyframes autosavePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(1.5); }
+}
+
+/* ── Temp Chat Toggle ─────────────────────────── */
+.temp-chat-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 0.71rem;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  user-select: none;
+  white-space: nowrap;
+}
+.temp-chat-toggle input { display: none; }
+.temp-toggle-track {
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--border);
+  position: relative;
+  transition: background 0.2s;
+  flex-shrink: 0;
+}
+.temp-toggle-track::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+  transition: all 0.2s;
+}
+.temp-chat-toggle input:checked + .temp-toggle-track {
+  background: var(--orange, #f59e0b);
+}
+.temp-chat-toggle input:checked + .temp-toggle-track::after {
+  left: 14px;
+  background: #fff;
+}
+.temp-chat-label { transition: color 0.15s; }
+.temp-chat-toggle input:checked ~ .temp-chat-label {
+  color: var(--orange, #f59e0b);
+}
+
+/* ── New Chat Button ──────────────────────────── */
+.exec-newchat-btn {
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  padding: 5px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.exec-newchat-btn:hover {
+  border-color: var(--green, #22c55e);
+  color: var(--green, #22c55e);
+  background: rgba(34,197,94,0.06);
+}
+
+/* ── Temp chat notice banner ──────────────────── */
+.temp-chat-banner {
+  display: none;
+  text-align: center;
+  padding: 6px 12px;
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
+  color: var(--orange, #f59e0b);
+  background: rgba(245,158,11,0.06);
+  border-bottom: 1px solid rgba(245,158,11,0.15);
+}
+.temp-chat-banner.visible { display: block; }
+
+.session-panel {
+  display: none;
+  border-top: 1px solid var(--border);
+  background: var(--canvas-alt);
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 0;
+  animation: panelSlideDown 0.2s ease;
+}
+.session-panel.visible { display: block; }
+@keyframes panelSlideDown {
+  from { opacity: 0; max-height: 0; }
+  to { opacity: 1; max-height: 260px; }
+}
+.session-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--canvas-alt);
+  z-index: 1;
+}
+.session-panel-close {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text-tertiary);
+  font-size: 1rem;
+  padding: 0 4px;
+  transition: color 0.15s;
+}
+.session-panel-close:hover { color: var(--red); }
+.session-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid rgba(0,0,0,0.04);
+  cursor: pointer;
+  transition: background 0.12s;
+  font-size: 0.79rem;
+}
+.session-item:hover { background: rgba(139,92,246,0.06); }
+.session-item-icon { font-size: 0.86rem; flex-shrink: 0; }
+.session-item-body { flex: 1; min-width: 0; }
+.session-item-prompt {
+  color: var(--text-primary);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.session-item-meta {
+  font-size: 0.68rem;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  margin-top: 2px;
+}
+.session-item-del {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text-tertiary);
+  font-size: 0.86rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transition: all 0.12s;
+  flex-shrink: 0;
+}
+.session-item-del:hover { color: var(--red); background: var(--red-dim); }
+.session-empty {
+  text-align: center;
+  padding: 24px;
+  color: var(--text-tertiary);
+  font-size: 0.79rem;
+}
+.save-toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  background: var(--purple);
+  color: #fff;
+  padding: 10px 18px;
+  border-radius: 8px;
+  font-size: 0.79rem;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  box-shadow: 0 4px 20px rgba(139,92,246,0.3);
+  z-index: 9999;
+  animation: toastIn 0.25s ease, toastOut 0.25s ease 2s forwards;
+  pointer-events: none;
+}
+@keyframes toastIn { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+@keyframes toastOut { from { opacity:1; } to { opacity:0; } }
+  </style>
+</head>
+<body>
+  <!-- ═══════════════════════════════════════════════════ -->
+  <!-- Login Overlay                                      -->
+  <!-- ═══════════════════════════════════════════════════ -->
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-box">
+      <h1>EngineerPulse</h1>
+      <p class="login-sub">Performance Review Console · <em>Phase 4</em></p>
+      <div class="login-roles">
+        <div class="login-role" data-role="junior" onclick="selectRole('junior')">
+          <div class="login-role-icon">👤</div>
+          <div class="login-role-title">Junior Developer</div>
+          <div class="login-role-desc">View your own impact data and dossier. Read-only access.</div>
+        </div>
+        <div class="login-role" data-role="manager" onclick="selectRole('manager')">
+          <div class="login-role-icon">👥</div>
+          <div class="login-role-title">Engineering Manager</div>
+          <div class="login-role-desc">Full team view. Impact matrix, review workflow, dossiers.</div>
+        </div>
+        <div class="login-role" data-role="director" onclick="selectRole('director')">
+          <div class="login-role-icon">📊</div>
+          <div class="login-role-title">Director</div>
+          <div class="login-role-desc">Aggregate trends. Shadow mode calibration. Anonymized data.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════ -->
+  <!-- App Shell                                          -->
+  <!-- ═══════════════════════════════════════════════════ -->
+  <div class="app-shell" id="appShell">
+    <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    </button>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand"><h1>EngineerPulse</h1><span>Review Console</span></div>
+      <nav class="sidebar-nav">
+        <a href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Dashboard</a>
+        <a href="pipelines.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>Pipelines</a>
+        <a href="impact.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><line x1="2" y1="12" x2="22" y2="12"/></svg>Impact Matrix</a>
+        <a href="team.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Team</a>
+        <div class="sidebar-section-label">Analysis</div>
+        <a href="analyze.html">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M10 12l2 2 4-4"/></svg>
+          Repo Analyzer
+        </a>
+        <a href="reports.html">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Report Hub
+        </a>
+        <div class="sidebar-section-label">Sources</div>
+        <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>GitHub</a>
+        <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>Jira</a>
+        <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>CI/CD</a>
+        <div class="sidebar-section-label">AI Layer</div>
+        <a href="insights.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>AI Insights</a>
+        <div class="sidebar-section-label">Phase 4 (Review Console)</div>
+        <a href="#" class="active" data-nav="matrix" onclick="showView('matrix')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="7.5" r="3.5"/><circle cx="16.5" cy="16.5" r="3.5"/><line x1="6" y1="18" x2="18" y2="6"/></svg>Impact Matrix</a>
+        <a href="#" data-nav="review" class="role-hidden" data-roles="manager,director" onclick="showView('review')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>Review Workflow</a>
+        <a href="#" data-nav="aichat" data-roles="manager,director" class="role-hidden" onclick="showView('aichat')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>AI Assistant</a>
+        <a href="#" data-nav="execbot" data-roles="director" class="role-hidden" onclick="showView('execbot')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Executive Bot</a>
+        <div class="sidebar-section-label role-hidden" data-roles="director">Director</div>
+        <a href="#" data-nav="shadow" class="role-hidden" data-roles="director" onclick="showView('shadow')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>Shadow Mode</a>
+        <a href="#" data-nav="trends" class="role-hidden" data-roles="director" onclick="showView('trends')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>Aggregate Trends</a>
+        <div class="sidebar-section-label">Settings</div>
+        <a href="config.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Configuration</a>
+      </nav>
+      <div class="sidebar-footer">Phase 4 — Production<br><span class="version">v1.0.0</span></div>
+    </aside>
+
+    <main class="main">
+      <div class="role-banner" id="roleBanner">
+        <div class="role-banner-left">
+          <span id="roleBannerText">You are viewing as: —</span>
+          <span class="principle" id="rolePrinciple"></span>
+        </div>
+        <button class="role-switch-btn" onclick="switchRole()">Switch Role</button>
+      </div>
+      <div class="topbar">
+        <div class="topbar-left">
+          <h2>Performance Review Console</h2>
+          <p>Cycle H1-2026 · Jan – Jun 2026</p>
+        </div>
+        <div class="topbar-right"><span class="phase-badge">Phase 4 — Production</span></div>
+      </div>
+
+      <div class="content">
+
+        <!-- ═══ JUNIOR VIEW ═══ -->
+        <div class="section-view" id="view-junior">
+          <div class="section-header">Your Impact Summary</div>
+          <div class="junior-card">
+            <h3>Welcome back</h3>
+            <div class="jr-uuid">eng-a3f9</div>
+            <div class="junior-stats">
+              <div class="junior-stat"><div class="junior-stat-label">Story Points</div><div class="junior-stat-val" style="color:var(--teal)">21</div></div>
+              <div class="junior-stat"><div class="junior-stat-label">AST Logic Changes</div><div class="junior-stat-val">342</div></div>
+              <div class="junior-stat"><div class="junior-stat-label">Defect Rate</div><div class="junior-stat-val" style="color:var(--green)">0.05</div></div>
+              <div class="junior-stat"><div class="junior-stat-label">Complexity Delta</div><div class="junior-stat-val" style="color:var(--green)">-12</div></div>
+              <div class="junior-stat"><div class="junior-stat-label">PRs Reviewed</div><div class="junior-stat-val">14</div></div>
+              <div class="junior-stat"><div class="junior-stat-label">SonarQube Score</div><div class="junior-stat-val" style="color:var(--teal)">94</div></div>
+            </div>
+            <p class="ai-principle" id="juniorPrinciple"></p>
+          </div>
+        </div>
+
+        <!-- ═══ IMPACT MATRIX ═══ -->
+        <div class="section-view" id="view-matrix">
+          <div class="section-header">Full Impact Matrix</div>
+          <div class="matrix-toolbar">
+            <label class="toggle-btn"><input type="checkbox" id="compareToggle" onchange="toggleCompare()"> Compare to last quarter</label>
+            <span class="ai-principle" id="matrixPrinciple"></span>
+          </div>
+          <div class="matrix-grid">
+            <div class="chart-card" style="position:relative; min-height:420px;">
+              <div class="quadrant-labels">
+                <div class="q-label q-tl">Careful, Low Output</div>
+                <div class="q-label q-tr">High Output, High Quality</div>
+                <div class="q-label q-bl">Needs Attention</div>
+                <div class="q-label q-br">High Output, Risky</div>
+              </div>
+              <canvas id="matrixChart" aria-label="Impact matrix scatter plot showing story points vs defect injection rate for each developer"></canvas>
+            </div>
+            <div class="dev-detail-panel" id="devDetailPanel">
+              <div class="dev-detail-empty">Click a dot on the scatter plot to view developer details.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ═══ REVIEW WORKFLOW ═══ -->
+        <div class="section-view" id="view-review">
+          <div class="section-header">Performance Review Workflow</div>
+          <div class="review-selector">
+            <select class="review-select" id="reviewDevSelect" onchange="startReview()">
+              <option value="">Select developer…</option>
+            </select>
+            <span class="ai-principle" id="reviewPrinciple"></span>
+          </div>
+          <div id="reviewContainer" style="display:none;">
+            <div class="review-progress" id="reviewProgress"></div>
+            <div class="review-step-labels" id="reviewStepLabels"></div>
+            <div class="review-pane" id="reviewPane"></div>
+          </div>
+        </div>
+
+        <!-- ═══ SHADOW MODE ═══ -->
+        <div class="section-view" id="view-shadow">
+          <div class="section-header">Shadow Mode Calibration</div>
+          <div class="shadow-stats" id="shadowStats"></div>
+          <div class="table-container"><table><thead><tr>
+            <th>Developer</th><th>AI Suggested</th><th>Manager Final</th><th>Delta</th><th>Override Reason</th>
+          </tr></thead><tbody id="shadowBody"></tbody></table></div>
+          <div style="margin-top:12px;"><span class="ai-principle" id="shadowPrinciple"></span></div>
+        </div>
+
+        <!-- ═══ AGGREGATE TRENDS ═══ -->
+        <div class="section-view" id="view-trends">
+          <div class="section-header">Aggregate Trends — Anonymized</div>
+          <div class="trends-grid">
+            <div class="chart-card">
+              <div class="chart-card-head"><span class="chart-title">Team Velocity (4 Quarters)</span><button class="download-btn">↓ Download</button></div>
+              <canvas id="chartVelocity" aria-label="Bar chart showing team velocity over the last four quarters"></canvas>
+            </div>
+            <div class="chart-card">
+              <div class="chart-card-head"><span class="chart-title">Avg Defect Injection Rate</span><button class="download-btn">↓ Download</button></div>
+              <canvas id="chartDefect" aria-label="Line chart showing average defect injection rate trend over four quarters"></canvas>
+            </div>
+            <div class="chart-card">
+              <div class="chart-card-head"><span class="chart-title">Glue Engineer Identification Rate</span><button class="download-btn">↓ Download</button></div>
+              <canvas id="chartGlue" aria-label="Bar chart showing how many infrastructure and mentorship engineers were surfaced each quarter"></canvas>
+            </div>
+            <div class="chart-card">
+              <div class="chart-card-head"><span class="chart-title">PIP Appeal Rate</span><button class="download-btn">↓ Download</button></div>
+              <canvas id="chartPIP" aria-label="Line chart showing PIP appeal rate trend over four quarters"></canvas>
+            </div>
+          </div>
+          <div style="margin-top:12px;"><span class="ai-principle" id="trendsPrinciple"></span></div>
+        </div>
+
+        <!-- ═══ AI ASSISTANT ═══ -->
+        <div class="section-view" id="view-aichat">
+          <div class="section-header">AI Assistant</div>
+          <div class="chat-container" id="chatContainer">
+            <div class="chat-messages" id="chatMessages">
+              <div class="chat-welcome">
+                <div class="chat-welcome-icon">🛋️</div>
+                <h3>Manager Support Space</h3>
+                <p>Engineering leadership can be stressful. I'm here to listen. How are you feeling today?</p>
+                <div class="chat-suggestions">
+                  <button class="chat-suggestion" onclick="sendSuggestion('I feel overwhelmed with everything today.')">I feel overwhelmed</button>
+                  <button class="chat-suggestion" onclick="sendSuggestion('It\'s been a really stressful sprint.')">It's been a stressful sprint</button>
+                  <button class="chat-suggestion" onclick="sendSuggestion('I just need someone to listen.')">I just need to vent</button>
+                  <button class="chat-suggestion" onclick="sendSuggestion('How can I better manage my team\'s anxiety?')">Team anxiety advice</button>
+                </div>
+              </div>
+            </div>
+            <div class="chat-input-area">
+              <div class="chat-model-select">
+                <select id="chatModel" class="chat-model-dropdown">
+                  <option value="qwen3.5:9b">qwen3.5:9b</option>
+                  <option value="qwen3.6:27b">qwen3.6:27b</option>
+                  <option value="qwen2.5-coder:latest">qwen2.5-coder</option>
+                  <option value="qwen3.5:4b">qwen3.5:4b (fast)</option>
+                </select>
+                <button id="chatThinkingToggle" class="chat-toggle-btn" data-thinking="false" onclick="this.dataset.thinking = this.dataset.thinking === 'true' ? 'false' : 'true'; this.textContent = 'Thinking: ' + (this.dataset.thinking === 'true' ? 'ON' : 'OFF')">Thinking: OFF</button>
+              </div>
+              <div class="chat-input-row">
+                <textarea class="chat-input" id="chatInput" placeholder="How was your day? What's on your mind?..." rows="1" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChatMessage()}"></textarea>
+                <button class="chat-draw-btn" id="chatDrawBtn" onclick="sendChartMessage()" title="Draw Graph using 4b model">
+                  📊
+                </button>
+                <button class="chat-send-btn" id="chatSendBtn" onclick="sendChatMessage()">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div style="margin-top:8px;"><span class="ai-principle">A safe, private space to decompress.</span></div>
+        </div>
+
+
+        <!-- ═══ EXECUTIVE BOT ═══ -->
+        <div class="section-view" id="view-execbot">
+          <div class="section-header">Executive Bot — Interactive Analytics</div>
+          <div class="chat-container" id="execChatContainer">
+            <!-- Session Toolbar -->
+            <div class="exec-toolbar">
+              <button class="exec-newchat-btn" onclick="startNewExecChat()" title="Start a new conversation">
+                ✚ New Chat
+              </button>
+              <div class="autosave-status" id="autosaveStatus">
+                <span class="autosave-dot"></span>
+                <span id="autosaveLabel">Ready</span>
+              </div>
+              <label class="temp-chat-toggle" title="Temporary chat — won't be saved">
+                <input type="checkbox" id="tempChatToggle" onchange="toggleTempChat()">
+                <span class="temp-toggle-track"></span>
+                <span class="temp-chat-label">⏳ Temp</span>
+              </label>
+              <span style="flex:1"></span>
+              <button class="exec-toolbar-btn" id="execHistoryBtn" onclick="toggleSessionPanel()" title="View saved sessions">
+                📂 Sessions
+              </button>
+              <input type="text" class="exec-toolbar-search" id="execSearchInput" placeholder="🔍 RAG search past sessions..." onkeydown="if(event.key==='Enter') searchExecSessions()">
+              <button class="exec-toolbar-btn" onclick="searchExecSessions()" title="Search">
+                Search
+              </button>
+            </div>
+            <div class="temp-chat-banner" id="tempChatBanner">⏳ Temporary chat — this conversation will not be saved</div>
+            <!-- Session Panel (hidden by default) -->
+            <div class="session-panel" id="execSessionPanel">
+              <div class="session-panel-header">
+                <span id="sessionPanelTitle">📂 Saved Sessions</span>
+                <button class="session-panel-close" onclick="toggleSessionPanel()">✕</button>
+              </div>
+              <div id="sessionPanelList">
+                <div class="session-empty">No saved sessions yet.</div>
+              </div>
+            </div>
+            <div class="chat-messages" id="execChatMessages">
+              <div class="chat-welcome">
+                <div class="chat-welcome-icon">📊</div>
+                <h3>Executive Intelligence Dashboard</h3>
+                <p>I generate real-time interactive charts and data analysis for your engineering team. Ask me anything about performance, trends, or comparisons.</p>
+                <div class="chat-suggestions">
+                  <button class="chat-suggestion" onclick="sendExecSuggestion('Show team velocity comparison as a bar chart')">Team velocity comparison</button>
+                  <button class="chat-suggestion" onclick="sendExecSuggestion('Chart defect rates by developer')">Defect rates by developer</button>
+                  <button class="chat-suggestion" onclick="sendExecSuggestion('Compare story points vs code quality for each developer')">Story points vs quality</button>
+                  <button class="chat-suggestion" onclick="sendExecSuggestion('Visualize PR review activity across the team')">Review activity</button>
+                </div>
+              </div>
+            </div>
+            <div class="chat-input-area">
+              <div class="chat-model-select">
+                <select id="execModel" class="chat-model-dropdown">
+                  <option value="qwen3.5:4b">qwen3.5:4b (fast charts)</option>
+                  <option value="qwen3.5:9b">qwen3.5:9b</option>
+                  <option value="qwen2.5-coder:latest">qwen2.5-coder</option>
+                </select>
+              </div>
+              <div class="chat-input-row">
+                <textarea class="chat-input" id="execChatInput" placeholder="Ask for a chart or analysis..." rows="1" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendExecChat()}"></textarea>
+                <button class="chat-send-btn" id="execSendBtn" onclick="sendExecChat()">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"><span class="toast-icon">✓</span> <span id="toastMsg"></span></div>
+
+  <script>
+    // ═══════════════════════════════════════════════════════
+    // Constants
+    // ═══════════════════════════════════════════════════════
+    const AI_PRINCIPLE = 'AI analysis suggests \u2014 manager decides.';
+
+    const DEVS = [
+      { uuid:'eng-a3f9', team:'Platform', sp:21, defect:0.05, reviewed:14, ast:342, cxDelta:-12, sonar:94, coverage:'+3.2%', prevSP:17, prevDefect:0.08 },
+      { uuid:'eng-b72c', team:'Frontend', sp:18, defect:0.12, reviewed:9, ast:218, cxDelta:+8, sonar:78, coverage:'-1.1%', prevSP:15, prevDefect:0.15 },
+      { uuid:'eng-d4e1', team:'Platform', sp:26, defect:0.03, reviewed:18, ast:489, cxDelta:-24, sonar:97, coverage:'+5.7%', prevSP:22, prevDefect:0.05 },
+      { uuid:'eng-f08a', team:'Infra', sp:8, defect:0.22, reviewed:4, ast:97, cxDelta:+15, sonar:64, coverage:'-2.4%', prevSP:19, prevDefect:0.07, onCall:true },
+      { uuid:'eng-c5b3', team:'Frontend', sp:15, defect:0.08, reviewed:11, ast:276, cxDelta:-6, sonar:88, coverage:'+2.0%', prevSP:14, prevDefect:0.09 },
+      { uuid:'eng-e917', team:'Platform', sp:22, defect:0.14, reviewed:7, ast:310, cxDelta:+11, sonar:72, coverage:'+0.8%', prevSP:20, prevDefect:0.11 },
+      { uuid:'eng-8a2d', team:'Infra', sp:12, defect:0.06, reviewed:16, ast:184, cxDelta:-18, sonar:91, coverage:'+4.1%', prevSP:10, prevDefect:0.08 },
+      { uuid:'eng-1fc6', team:'Frontend', sp:10, defect:0.18, reviewed:5, ast:143, cxDelta:+4, sonar:69, coverage:'-0.5%', prevSP:12, prevDefect:0.14 },
+    ];
+
+    const SHADOW = [
+      { uuid:'eng-a3f9', ai:'Exceeds', manager:'Exceeds', delta:0, reason:'' },
+      { uuid:'eng-b72c', ai:'Meets', manager:'Meets', delta:0, reason:'' },
+      { uuid:'eng-d4e1', ai:'Exceeds', manager:'Exceeds', delta:0, reason:'' },
+      { uuid:'eng-f08a', ai:'Below', manager:'Meets', delta:1, reason:'On-call 2 of 6 sprints. Output reflects incident load, not low effort.' },
+      { uuid:'eng-c5b3', ai:'Meets', manager:'Exceeds', delta:1, reason:'Glue engineer. A11y work unblocked 3 teams — not captured in SP.' },
+      { uuid:'eng-e917', ai:'Meets', manager:'Meets', delta:0, reason:'' },
+      { uuid:'eng-8a2d', ai:'Meets', manager:'Exceeds', delta:1, reason:'Highest review count. Mentorship impact underweighted by AI.' },
+      { uuid:'eng-1fc6', ai:'Below', manager:'Below', delta:0, reason:'' },
+    ];
+
+    const EVIDENCE = [
+      { type:'pr', ref:'PR #1247', desc:'Rate limiter middleware' },
+      { type:'pr', ref:'PR #1231', desc:'Auth token flow refactor' },
+      { type:'jira', ref:'PLAT-892', desc:'SSO integration unblocked' },
+      { type:'commit', ref:'a3f9e7c', desc:'Config schema migration' },
+      { type:'pr', ref:'PR #1252', desc:'Shared validation library' },
+      { type:'jira', ref:'PLAT-901', desc:'14 PRs reviewed (tracked)' },
+    ];
+
+    const STEP_NAMES = ['View Dossier','Review Evidence','Add Context','Select Outcome','Confirm'];
+
+    // ═══════════════════════════════════════════════════════
+    // State
+    // ═══════════════════════════════════════════════════════
+    let currentRole = null;
+    let currentView = 'matrix';
+    let matrixChart = null;
+    let selectedDevIdx = null;
+    let showCompare = false;
+    let flaggedDevs = new Set();
+    let reviewState = {}; // keyed by uuid
+
+    DEVS.forEach(d => {
+      reviewState[d.uuid] = { step:1, dossierViewed:false, evidenceReviewed:false, context:'', rating:null, confirmed:false, saved:false };
+    });
+
+    // ═══════════════════════════════════════════════════════
+    // Role Management
+    // ═══════════════════════════════════════════════════════
+    function selectRole(role) {
+      currentRole = role;
+      document.getElementById('loginOverlay').classList.add('hidden');
+      document.getElementById('appShell').classList.add('visible');
+
+      // Banner
+      const banner = document.getElementById('roleBanner');
+      banner.className = 'role-banner visible ' + role;
+      const labels = { junior:'Junior Developer (eng-a3f9)', manager:'Engineering Manager', director:'Director' };
+      document.getElementById('roleBannerText').textContent = 'You are viewing as: ' + labels[role];
+      document.getElementById('rolePrinciple').textContent = role !== 'junior' ? AI_PRINCIPLE : '';
+
+      // Set principle text everywhere
+      document.querySelectorAll('.ai-principle').forEach(el => el.textContent = AI_PRINCIPLE);
+
+      // Role-gate nav items
+      document.querySelectorAll('[data-roles]').forEach(el => {
+        const roles = el.dataset.roles.split(',');
+        el.classList.toggle('role-hidden', !roles.includes(role));
+      });
+
+      // Populate review dev select
+      const sel = document.getElementById('reviewDevSelect');
+      sel.innerHTML = '<option value="">Select developer…</option>' +
+        DEVS.map(d => `<option value="${d.uuid}">${d.uuid} · ${d.team}</option>`).join('');
+
+      // Show appropriate view
+      if (role === 'junior') {
+        showView('junior');
+        document.querySelector('[data-nav="matrix"]').classList.add('role-hidden');
+      } else {
+        showView('matrix');
+        document.querySelector('[data-nav="matrix"]').classList.remove('role-hidden');
+      }
+
+      renderMatrix();
+      if (role === 'director') { renderShadow(); }
+    }
+
+    function switchRole() {
+      currentRole = null;
+      document.getElementById('appShell').classList.remove('visible');
+      document.getElementById('loginOverlay').classList.remove('hidden');
+      // Reset
+      selectedDevIdx = null;
+      showCompare = false;
+      flaggedDevs.clear();
+      document.getElementById('compareToggle').checked = false;
+      if (matrixChart) { matrixChart.destroy(); matrixChart = null; }
+      // Destroy trend charts so they can be re-created on next director login
+      trendsCharts.forEach(c => { try { c.destroy(); } catch(e){} });
+      trendsCharts = [];
+      trendsRendered = false;
+      DEVS.forEach(d => {
+        reviewState[d.uuid] = { step:1, dossierViewed:false, evidenceReviewed:false, context:'', rating:null, confirmed:false, saved:false };
+      });
+    }
+
+    function showView(view) {
+      currentView = view;
+      document.querySelectorAll('.section-view').forEach(el => el.classList.remove('visible'));
+      const target = document.getElementById('view-' + view);
+      if (target) target.classList.add('visible');
+      document.querySelectorAll('.sidebar-nav [data-nav]').forEach(a => {
+        a.classList.toggle('active', a.dataset.nav === view);
+      });
+      if (view === 'matrix' && !matrixChart) renderMatrix();
+      if (view === 'trends') renderTrends();
+    }
+
+    // ═══════════════════════════════════════════════════════
+    // Impact Matrix
+    // ═══════════════════════════════════════════════════════
+    const quadrantPlugin = {
+      id: 'quadrantBg',
+      beforeDraw(chart) {
+        const { ctx:c, chartArea:{ left, right, top, bottom }, scales:{ x, y } } = chart;
+        if (!x || !y) return;
+        const midX = x.getPixelForValue((x.max+x.min)/2);
+        const midY = y.getPixelForValue((y.max+y.min)/2);
+        c.fillStyle='rgba(156,163,175,0.03)'; c.fillRect(left,top,midX-left,midY-top);
+        c.fillStyle='rgba(0,201,167,0.04)'; c.fillRect(midX,top,right-midX,midY-top);
+        c.fillStyle='rgba(239,68,68,0.03)'; c.fillRect(left,midY,midX-left,bottom-midY);
+        c.fillStyle='rgba(245,166,35,0.04)'; c.fillRect(midX,midY,right-midX,bottom-midY);
+        c.save(); c.setLineDash([4,4]); c.strokeStyle='#E5E7EB'; c.lineWidth=1;
+        c.beginPath(); c.moveTo(midX,top); c.lineTo(midX,bottom); c.stroke();
+        c.beginPath(); c.moveTo(left,midY); c.lineTo(right,midY); c.stroke(); c.restore();
+      }
+    };
+
+    const arrowPlugin = {
+      id: 'arrowDraw',
+      afterDraw(chart) {
+        if (!showCompare) return;
+        const { ctx:c, scales:{ x, y } } = chart;
+        if (!x || !y) return;
+        c.save();
+        DEVS.forEach(d => {
+          const x1 = x.getPixelForValue(d.prevSP), y1 = y.getPixelForValue(d.prevDefect);
+          const x2 = x.getPixelForValue(d.sp), y2 = y.getPixelForValue(d.defect);
+          const dx = x2-x1, dy = y2-y1;
+          const len = Math.sqrt(dx*dx+dy*dy);
+          if (len < 5) return;
+          c.strokeStyle = 'rgba(0,201,167,0.4)'; c.lineWidth = 1.5; c.setLineDash([]);
+          c.beginPath(); c.moveTo(x1,y1); c.lineTo(x2,y2); c.stroke();
+          // arrowhead
+          const angle = Math.atan2(dy,dx);
+          const hs = 8;
+          c.fillStyle = 'rgba(0,201,167,0.5)';
+          c.beginPath();
+          c.moveTo(x2, y2);
+          c.lineTo(x2 - hs*Math.cos(angle-Math.PI/6), y2 - hs*Math.sin(angle-Math.PI/6));
+          c.lineTo(x2 - hs*Math.cos(angle+Math.PI/6), y2 - hs*Math.sin(angle+Math.PI/6));
+          c.closePath(); c.fill();
+        });
+        c.restore();
+      }
+    };
+
+    function renderMatrix() {
+      if (matrixChart) matrixChart.destroy();
+      const ctx = document.getElementById('matrixChart');
+      if (!ctx) return;
+
+      const datasets = [{
+        label: 'Current',
+        data: DEVS.map((d,i) => ({ x:d.sp, y:d.defect, r:Math.max(6,d.reviewed*1.4), devIndex:i })),
+        backgroundColor: DEVS.map((_,i) => i===selectedDevIdx ? 'rgba(0,201,167,0.85)' : 'rgba(0,201,167,0.4)'),
+        borderColor: DEVS.map((_,i) => i===selectedDevIdx ? '#00C9A7' : 'rgba(0,201,167,0.6)'),
+        borderWidth: DEVS.map((_,i) => i===selectedDevIdx ? 3 : 1.5),
+      }];
+
+      if (showCompare) {
+        datasets.push({
+          label: 'Previous Quarter',
+          data: DEVS.map((d,i) => ({ x:d.prevSP, y:d.prevDefect, r:5, devIndex:i })),
+          backgroundColor: 'rgba(156,163,175,0.2)',
+          borderColor: 'rgba(156,163,175,0.35)',
+          borderWidth: 1,
+          borderDash: [3,3],
+        });
+      }
+
+      matrixChart = new Chart(ctx, {
+        type: 'bubble',
+        data: { datasets },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0F1117',
+              titleFont: { family:"'JetBrains Mono',monospace", size:12, weight:'600' },
+              bodyFont: { family:"'JetBrains Mono',monospace", size:11 },
+              padding: 12, cornerRadius: 6, displayColors: false,
+              callbacks: {
+                title(items) { return DEVS[items[0].raw.devIndex].uuid; },
+                label(item) {
+                  const d = DEVS[item.raw.devIndex];
+                  return [`SP: ${d.sp}`, `Defect Rate: ${d.defect.toFixed(2)}`, `Reviews: ${d.reviewed}`];
+                }
+              }
+            }
+          },
+          scales: {
+            x: { title:{ display:true, text:'Story Points', font:{ family:"'Inter',sans-serif", size:11, weight:'600' }, color:'#9CA3AF' }, grid:{ color:'#F3F4F6' }, ticks:{ font:{ family:"'JetBrains Mono',monospace", size:10 }, color:'#9CA3AF' }, border:{ display:false }, min:0, max:32 },
+            y: { title:{ display:true, text:'Defect Rate (bugs/PR) ↓ better', font:{ family:"'Inter',sans-serif", size:11, weight:'600' }, color:'#9CA3AF' }, grid:{ color:'#F3F4F6' }, ticks:{ font:{ family:"'JetBrains Mono',monospace", size:10 }, color:'#9CA3AF', callback:v=>v.toFixed(2) }, border:{ display:false }, min:0, max:0.28, reverse:true },
+          },
+          onClick(event, elements) {
+            if (elements.length > 0 && elements[0].datasetIndex === 0) {
+              selectedDevIdx = elements[0].element.$context.raw.devIndex;
+              renderDevDetail();
+              renderMatrix();
+            }
+          },
+          interaction: { mode:'nearest', intersect:true },
+        },
+        plugins: [quadrantPlugin, arrowPlugin],
+      });
+    }
+
+    function toggleCompare() { showCompare = document.getElementById('compareToggle').checked; renderMatrix(); }
+
+    function renderDevDetail() {
+      const panel = document.getElementById('devDetailPanel');
+      if (selectedDevIdx === null) { panel.innerHTML = '<div class="dev-detail-empty">Click a dot on the scatter plot.</div>'; return; }
+      const d = DEVS[selectedDevIdx];
+      const isFlagged = flaggedDevs.has(d.uuid);
+      panel.innerHTML = `
+        <div class="dev-detail-header">
+          <div class="dev-uuid">${d.uuid}</div>
+          <div class="dev-sub">${d.team} · Sprint 24-12${d.onCall ? ' · ⚡ On-call' : ''}</div>
+        </div>
+        <div class="dev-detail-body">
+          <div class="dev-stat"><span class="dev-stat-label">Story Points</span><span class="dev-stat-val">${d.sp}</span></div>
+          <div class="dev-stat"><span class="dev-stat-label">Defect Rate</span><span class="dev-stat-val">${d.defect.toFixed(2)}</span></div>
+          <div class="dev-stat"><span class="dev-stat-label">AST Logic Changes</span><span class="dev-stat-val">${d.ast}</span></div>
+          <div class="dev-stat"><span class="dev-stat-label">Complexity Delta</span><span class="dev-stat-val" style="color:${d.cxDelta<0?'var(--green)':'var(--red)'}">${d.cxDelta>0?'+':''}${d.cxDelta}</span></div>
+          <div class="dev-stat"><span class="dev-stat-label">PRs Reviewed</span><span class="dev-stat-val">${d.reviewed}</span></div>
+          <div class="dev-stat"><span class="dev-stat-label">SonarQube</span><span class="dev-stat-val">${d.sonar}</span></div>
+          <div class="dev-stat"><span class="dev-stat-label">Coverage Δ</span><span class="dev-stat-val">${d.coverage}</span></div>
+        </div>
+        <div class="dev-actions">
+          <button class="flag-btn ${isFlagged?'flagged':''}" onclick="flagDev('${d.uuid}')">${isFlagged?'⚠ Flagged':'⚠ Flag for Review'}</button>
+          <a href="insights.html" class="dossier-btn">View AI Dossier →</a>
+          ${currentRole!=='junior'?`<button class="review-btn" onclick="showView('review');document.getElementById('reviewDevSelect').value='${d.uuid}';startReview();">Start Review</button>`:''}
+        </div>
+        <div style="padding:12px 20px;border-top:1px solid var(--border);">
+          <span class="ai-principle">${AI_PRINCIPLE}</span>
+        </div>`;
+    }
+
+    function flagDev(uuid) {
+      flaggedDevs.add(uuid);
+      renderDevDetail();
+      showToast('⚠ ' + uuid + ' flagged for review');
+    }
+
+    // ═══════════════════════════════════════════════════════
+    // Review Workflow
+    // ═══════════════════════════════════════════════════════
+    let currentReviewDev = null;
+
+    function startReview() {
+      const uuid = document.getElementById('reviewDevSelect').value;
+      if (!uuid) { document.getElementById('reviewContainer').style.display='none'; return; }
+      currentReviewDev = uuid;
+      document.getElementById('reviewContainer').style.display = 'block';
+      renderReviewStep();
+    }
+
+    function renderReviewStep() {
+      const st = reviewState[currentReviewDev];
+      // Progress bar
+      const prog = document.getElementById('reviewProgress');
+      prog.innerHTML = STEP_NAMES.map((name,i) => {
+        const num = i+1;
+        const isDone = num < st.step;
+        const isActive = num === st.step;
+        const isLocked = num > st.step;
+        let cls = isDone?'done':isActive?'active':isLocked?'locked':'';
+        let dot = `<div class="review-step-dot ${cls}">${isDone?'✓':num}</div>`;
+        let line = i < STEP_NAMES.length-1 ? `<div class="review-step-line ${isDone?'done':''}"></div>` : '';
+        return dot + line;
+      }).join('');
+
+      const labels = document.getElementById('reviewStepLabels');
+      labels.innerHTML = STEP_NAMES.map((name,i) => {
+        return `<div class="review-step-label ${i+1===st.step?'active':''}">${name}</div>`;
+      }).join('');
+
+      // Pane content
+      const pane = document.getElementById('reviewPane');
+      const dev = DEVS.find(d=>d.uuid===currentReviewDev);
+
+      if (st.step === 1) {
+        pane.innerHTML = `
+          <h3>Step 1: View AI-Generated Dossier</h3>
+          <p class="step-desc">Review the AI-generated impact analysis for <strong>${currentReviewDev}</strong>.</p>
+          <div class="review-text">
+            <div class="ai-tag" style="margin-bottom:8px;">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+              AI generated · 12 sources
+            </div>
+            <p style="margin-bottom:10px;">Delivered rate limiter middleware (62% abuse reduction), refactored auth token flow (unblocked SSO), and migrated config schema for multi-region. Complexity reduced by ${Math.abs(dev.cxDelta)} points. SonarQube score: ${dev.sonar}. Defect rate: ${dev.defect.toFixed(2)} bugs/PR.${dev.onCall?' ⚡ On-call context: velocity reflects incident load.':''}</p>
+          </div>
+          <p class="ai-principle">${AI_PRINCIPLE}</p>
+          <div class="step-nav"><button class="step-btn primary" onclick="advanceStep(1)">Dossier Reviewed — Continue →</button></div>`;
+      } else if (st.step === 2) {
+        pane.innerHTML = `
+          <h3>Step 2: Review Raw Evidence</h3>
+          <p class="step-desc">Verify the source artifacts cited in the dossier.</p>
+          <div class="evidence-list">
+            ${EVIDENCE.map(e=>`<div class="evidence-item"><span class="evidence-type ${e.type}">${e.type}</span><span class="evidence-ref">${e.ref}</span><span>${e.desc}</span></div>`).join('')}
+          </div>
+          <div class="step-nav">
+            <button class="step-btn secondary" onclick="goBack(2)">← Back</button>
+            <button class="step-btn primary" onclick="advanceStep(2)">Evidence Reviewed — Continue →</button>
+          </div>`;
+      } else if (st.step === 3) {
+        pane.innerHTML = `
+          <h3>Step 3: Add Manager Context</h3>
+          <p class="step-desc">Provide your own written assessment. This is required and will be attached to the review.</p>
+          <textarea class="manager-textarea" id="managerContext" placeholder="Your assessment of ${currentReviewDev}…">${st.context}</textarea>
+          <div class="step-nav">
+            <button class="step-btn secondary" onclick="goBack(3)">← Back</button>
+            <button class="step-btn primary" id="step3Next" onclick="advanceStep(3)">Continue →</button>
+          </div>`;
+        setTimeout(()=>{
+          const ta = document.getElementById('managerContext');
+          const btn = document.getElementById('step3Next');
+          const check = () => { btn.disabled = ta.value.trim().length < 10; };
+          ta.addEventListener('input', check); check();
+        }, 0);
+      } else if (st.step === 4) {
+        const r = st.rating;
+        pane.innerHTML = `
+          <h3>Step 4: Select Outcome</h3>
+          <p class="step-desc">Based on your review of the AI dossier, evidence, and your own judgment:</p>
+          <div class="rating-options">
+            <div class="rating-option exceeds ${r==='exceeds'?'selected':''}" onclick="selectRating('exceeds')">Exceeds<br>Expectations</div>
+            <div class="rating-option meets ${r==='meets'?'selected':''}" onclick="selectRating('meets')">Meets<br>Expectations</div>
+            <div class="rating-option below ${r==='below'?'selected':''}" onclick="selectRating('below')">Below<br>Expectations</div>
+          </div>
+          <p class="ai-principle">${AI_PRINCIPLE}</p>
+          <div class="step-nav">
+            <button class="step-btn secondary" onclick="goBack(4)">← Back</button>
+            <button class="step-btn primary" id="step4Next" onclick="advanceStep(4)" ${!r?'disabled':''}>Continue →</button>
+          </div>`;
+      } else if (st.step === 5) {
+        const ratingLabels = { exceeds:'Exceeds Expectations', meets:'Meets Expectations', below:'Below Expectations' };
+        pane.innerHTML = `
+          <h3>Step 5: Confirm Decision</h3>
+          <p class="step-desc">Final confirmation for <strong>${currentReviewDev}</strong> — Rating: <strong>${ratingLabels[st.rating]}</strong></p>
+          <div class="confirm-row">
+            <input type="checkbox" id="confirmCheck" ${st.confirmed?'checked':''} onchange="toggleConfirm()">
+            <label for="confirmCheck">I confirm that this performance evaluation decision is based on my own independent professional judgment, informed by but not determined by the AI-generated analysis. I have reviewed the underlying source evidence, considered contextual factors including on-call rotations, team dependencies, and systemic blockers, and I accept full responsibility for this assessment. I understand that the AI analysis is a decision-support tool and does not constitute an employment action.</label>
+          </div>
+          <div class="step-nav">
+            <button class="step-btn secondary" onclick="goBack(5)">← Back</button>
+            <button class="step-btn submit" id="submitBtn" onclick="submitReview()" ${!st.confirmed?'disabled':''}>Submit Review</button>
+          </div>`;
+      }
+    }
+
+    function advanceStep(from) {
+      const st = reviewState[currentReviewDev];
+      if (from===1) { st.dossierViewed=true; st.step=2; }
+      else if (from===2) { st.evidenceReviewed=true; st.step=3; }
+      else if (from===3) {
+        const ctx = document.getElementById('managerContext').value.trim();
+        if (ctx.length < 10) return;
+        st.context = ctx; st.step=4;
+      }
+      else if (from===4) { if (!st.rating) return; st.step=5; }
+      renderReviewStep();
+    }
+
+    function goBack(from) {
+      const st = reviewState[currentReviewDev];
+      if (from===3) { st.context = document.getElementById('managerContext')?.value || st.context; }
+      st.step = from - 1;
+      renderReviewStep();
+    }
+
+    function selectRating(r) {
+      reviewState[currentReviewDev].rating = r;
+      renderReviewStep();
+    }
+
+    function toggleConfirm() {
+      const st = reviewState[currentReviewDev];
+      st.confirmed = document.getElementById('confirmCheck').checked;
+      document.getElementById('submitBtn').disabled = !st.confirmed;
+    }
+
+    function submitReview() {
+      const st = reviewState[currentReviewDev];
+      if (!st.confirmed) return;
+      // Simulate save
+      const pane = document.getElementById('reviewPane');
+      pane.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;padding:48px 20px;"><div class="spinner" style="width:28px;height:28px;border:3px solid var(--border);border-top-color:var(--teal);border-radius:50%;animation:spin 0.8s linear infinite;"></div><span style="font-size:0.79rem;color:var(--text-tertiary);">Saving review…</span></div>';
+
+      setTimeout(() => {
+        st.saved = true;
+        const ratingLabels = { exceeds:'Exceeds Expectations', meets:'Meets Expectations', below:'Below Expectations' };
+        pane.innerHTML = `
+          <div style="text-align:center;padding:40px 20px;">
+            <div style="font-size:2rem;margin-bottom:12px;">✓</div>
+            <h3 style="color:var(--teal);margin-bottom:8px;">Review Submitted</h3>
+            <p style="font-size:0.86rem;color:var(--text-secondary);margin-bottom:4px;"><strong>${currentReviewDev}</strong> — ${ratingLabels[st.rating]}</p>
+            <p class="ai-principle" style="margin-top:12px;">${AI_PRINCIPLE}</p>
+          </div>`;
+        showToast('Review saved for ' + currentReviewDev);
+      }, 1000);
+    }
+
+    // ═══════════════════════════════════════════════════════
+    // Shadow Mode
+    // ═══════════════════════════════════════════════════════
+    function renderShadow() {
+      const agree = SHADOW.filter(s=>s.delta===0).length;
+      const total = SHADOW.length;
+      const pct = Math.round((agree/total)*100);
+      const overrides = SHADOW.filter(s=>s.reason);
+      const topReason = 'Contextual factors (on-call, glue work)';
+
+      document.getElementById('shadowStats').innerHTML = `
+        <div class="shadow-stat"><div class="shadow-stat-label">Agreement Rate</div><div class="shadow-stat-val" style="color:${pct>=70?'var(--teal)':'var(--amber)'}">${pct}%</div><div class="shadow-stat-sub">${agree} of ${total} aligned</div></div>
+        <div class="shadow-stat"><div class="shadow-stat-label">Most Common Override</div><div class="shadow-stat-val" style="font-size:0.86rem;">${topReason}</div><div class="shadow-stat-sub">${overrides.length} overrides this cycle</div></div>
+        <div class="shadow-stat"><div class="shadow-stat-label">Confidence Calibration</div><div class="shadow-stat-val" style="color:var(--teal)">0.82</div><div class="shadow-stat-sub">1.0 = perfect alignment</div></div>`;
+
+      const ratingMap = { 'Exceeds':3, 'Meets':2, 'Below':1 };
+      document.getElementById('shadowBody').innerHTML = SHADOW.map(s => {
+        const diff = Math.abs(ratingMap[s.ai] - ratingMap[s.manager]);
+        const disagree = diff > 1;
+        const deltaClass = s.delta===0?'match':s.delta===1?'close':'far';
+        return `<tr class="${disagree?'disagree':''}">
+          <td style="font-family:var(--font-mono);font-weight:500;">${s.uuid}</td>
+          <td class="metric-val">${s.ai}</td>
+          <td class="metric-val">${s.manager}</td>
+          <td><span class="delta-badge ${deltaClass}">${s.delta===0?'Match':'Δ'+s.delta}</span></td>
+          <td style="font-size:0.79rem;color:var(--text-secondary);max-width:280px;">${s.reason||'—'}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    // ═══════════════════════════════════════════════════════
+    // Aggregate Trends
+    // ═══════════════════════════════════════════════════════
+    let trendsRendered = false;
+    let trendsCharts = [];
+    function renderTrends() {
+      if (trendsRendered) return;
+      trendsRendered = true;
+      const Q = ['Q3 2025','Q4 2025','Q1 2026','Q2 2026'];
+      const mono = "'JetBrains Mono',monospace";
+      const sans = "'Inter',sans-serif";
+      const opts = (yLabel) => ({
+        responsive:true, maintainAspectRatio:false,
+        plugins:{ legend:{ display:false }, tooltip:{ backgroundColor:'#0F1117', titleFont:{family:sans,size:12}, bodyFont:{family:mono,size:11}, padding:10, cornerRadius:6 } },
+        scales:{
+          x:{ grid:{display:false}, ticks:{font:{family:sans,size:10},color:'#9CA3AF'}, border:{display:false} },
+          y:{ grid:{color:'#F3F4F6'}, ticks:{font:{family:mono,size:10},color:'#9CA3AF'}, border:{display:false}, beginAtZero:true, title:{ display:!!yLabel, text:yLabel||'', font:{family:sans,size:10,weight:'600'}, color:'#9CA3AF'} }
+        }
+      });
+
+      trendsCharts.push(
+        new Chart(document.getElementById('chartVelocity'), { type:'bar', data:{ labels:Q, datasets:[{ data:[142,158,171,183], backgroundColor:'#00C9A7', borderRadius:4 }] }, options:opts('Story Points') }),
+        new Chart(document.getElementById('chartDefect'), { type:'line', data:{ labels:Q, datasets:[{ data:[0.14,0.11,0.09,0.08], borderColor:'#F5A623', backgroundColor:'rgba(245,166,35,0.08)', fill:true, tension:0.3, pointRadius:4, pointBackgroundColor:'#F5A623' }] }, options:opts('Bugs / PR') }),
+        new Chart(document.getElementById('chartGlue'), { type:'bar', data:{ labels:Q, datasets:[{ data:[1,2,2,3], backgroundColor:'#3B82F6', borderRadius:4 }] }, options:opts('Engineers Identified') }),
+        new Chart(document.getElementById('chartPIP'), { type:'line', data:{ labels:Q, datasets:[{ data:[18,12,8,5], borderColor:'#EF4444', backgroundColor:'rgba(239,68,68,0.08)', fill:true, tension:0.3, pointRadius:4, pointBackgroundColor:'#EF4444' }] }, options:opts('Appeal Rate %') })
+      );
+    }
+
+    // ═══════════════════════════════════════════════════════
+    // Toast
+    // ═══════════════════════════════════════════════════════
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      t.classList.add('visible');
+      setTimeout(() => t.classList.remove('visible'), 2500);
+    }
+
+    // ═══════════════════════════════════════════════════════
+    // AI Chat Assistant
+    // ═══════════════════════════════════════════════════════
+    let chatHistory = [];
+    let chatStreaming = false;
+
+    function buildDevContext() {
+      return DEVS.map(d => 
+        `${d.uuid} (${d.team}): SP=${d.sp}, DefectRate=${d.defect}, PRsReviewed=${d.reviewed}, ASTChanges=${d.ast}, ComplexityDelta=${d.cxDelta}, SonarQube=${d.sonar}, Coverage=${d.coverage}${d.onCall?' [ON-CALL]':''}`
+      ).join('\n');
+    }
+
+    function addChatMessage(role, content) {
+      const messages = document.getElementById('chatMessages');
+      // Remove welcome if present
+      const welcome = messages.querySelector('.chat-welcome');
+      if (welcome) welcome.remove();
+
+      const msgDiv = document.createElement('div');
+      msgDiv.className = `chat-msg ${role}`;
+      msgDiv.innerHTML = `
+        <div class="chat-msg-avatar">${role === 'user' ? '👤' : '🤖'}</div>
+        <div class="chat-msg-content">${content}</div>
+      `;
+      messages.appendChild(msgDiv);
+      messages.scrollTop = messages.scrollHeight;
+      return msgDiv;
+    }
+
+    function addThinkingIndicator() {
+      const messages = document.getElementById('chatMessages');
+      const thinkingDiv = document.createElement('div');
+      thinkingDiv.className = 'chat-msg ai';
+      thinkingDiv.id = 'chatThinking';
+      thinkingDiv.innerHTML = `
+        <div class="chat-msg-avatar">🤖</div>
+        <div class="chat-msg-content">
+          <div class="chat-thinking">
+            <div class="chat-thinking-dots"><span></span><span></span><span></span></div>
+            Thinking...
+          </div>
+        </div>
+      `;
+      messages.appendChild(thinkingDiv);
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    function removeThinkingIndicator() {
+      const el = document.getElementById('chatThinking');
+      if (el) el.remove();
+    }
+
+    function chatSimpleMarkdown(text) {
+      return text
+        .replace(/<think>/g, '<div class="ai-think"><strong>🤔 Thinking...</strong><br>')
+        .replace(/<\/think>/g, '</div>')
+        .replace(/^### (.+)$/gm, '<strong>$1</strong><br>')
+        .replace(/^## (.+)$/gm, '<strong>$1</strong><br>')
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.+?)\*/g, '<em>$1</em>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/^- (.+)$/gm, '• $1<br>')
+        .replace(/\n/g, '<br>');
+    }
+
+    function sendSuggestion(text) {
+      document.getElementById('chatInput').value = text;
+      sendChatMessage();
+    }
+
+    async function sendChatMessage() {
+      if (chatStreaming) return;
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if (!text) return;
+
+      input.value = '';
+      input.style.height = 'auto';
+      chatStreaming = true;
+      document.getElementById('chatSendBtn').disabled = true;
+
+      // Add user message
+      addChatMessage('user', text);
+      chatHistory.push({ role: 'user', content: text });
+
+      // Show thinking indicator
+      addThinkingIndicator();
+
+      try {
+        const model = document.getElementById('chatModel').value;
+        const context = buildDevContext();
+        const thinking = document.getElementById('chatThinkingToggle').dataset.thinking === 'true';
+
+        const res = await fetch('http://localhost:3000/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: chatHistory,
+            context: context,
+            model: model,
+            thinking: thinking
+          })
+        });
+
+        if (!res.ok) throw new Error(`Server returned ${res.status}`);
+
+        removeThinkingIndicator();
+
+        // Create AI message element for streaming
+        const aiMsg = addChatMessage('ai', '<span class="chat-streaming-cursor"></span>');
+        const contentEl = aiMsg.querySelector('.chat-msg-content');
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let fullText = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          const chunk = decoder.decode(value, { stream: true });
+          const lines = chunk.split('\n');
+
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              const data = line.slice(6).trim();
+              if (data === '[DONE]') continue;
+              try {
+                const parsed = JSON.parse(data);
+                const token = parsed.content || parsed.response || '';
+                fullText += token;
+                
+                // Unclosed think tag fix for streaming
+                const displayTxt = fullText.includes('<think>') && !fullText.includes('</think>') ? fullText + '</div>' : fullText;
+                
+                contentEl.innerHTML = chatSimpleMarkdown(displayTxt) + '<span class="chat-streaming-cursor"></span>';
+                document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
+              } catch (e) {}
+            }
+          }
+        }
+
+        contentEl.innerHTML = chatSimpleMarkdown(fullText);
+        chatHistory.push({ role: 'assistant', content: fullText });
+
+      } catch (err) {
+        removeThinkingIndicator();
+        addChatMessage('ai', `<span style="color:var(--red)">Failed to connect to AI backend: ${err.message}</span><br><span style="font-size:0.79rem;color:var(--text-tertiary)">Make sure the server is running: <code>npm run dev</code></span>`);
+      }
+
+      chatStreaming = false;
+      document.getElementById('chatSendBtn').disabled = false;
+      if (document.getElementById('chatDrawBtn')) document.getElementById('chatDrawBtn').disabled = false;
+      document.getElementById('chatInput').focus();
+    }
+
+    async function sendChartMessage() {
+      if (chatStreaming) return;
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if (!text) return;
+
+      input.value = '';
+      input.style.height = 'auto';
+      chatStreaming = true;
+      document.getElementById('chatSendBtn').disabled = true;
+      document.getElementById('chatDrawBtn').disabled = true;
+
+      addChatMessage('user', `Draw graph: ${text}`);
+      chatHistory.push({ role: 'user', content: `Draw graph: ${text}` });
+
+      addThinkingIndicator();
+
+      try {
+        const context = buildDevContext();
+
+        const res = await fetch('http://localhost:3000/api/chart', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: text, context })
+        });
+
+        const data = await res.json();
+        removeThinkingIndicator();
+
+        if (!res.ok) throw new Error(data.error || 'Server error');
+
+        const canvasId = 'aiChart-' + Date.now();
+        const aiMsg = addChatMessage('ai', '<canvas id="' + canvasId + '" style="max-width:100%; height:250px;"></canvas>');
+        const canvas = document.getElementById(canvasId);
+        
+        new Chart(canvas, data);
+        
+        chatHistory.push({ role: 'assistant', content: '[Generated Chart: ' + text + ']' });
+
+      } catch (err) {
+        removeThinkingIndicator();
+        addChatMessage('ai', `<span style="color:var(--red)">Failed to generate chart: ${err.message}</span>`);
+      }
+
+      chatStreaming = false;
+      document.getElementById('chatSendBtn').disabled = false;
+      document.getElementById('chatDrawBtn').disabled = false;
+      document.getElementById('chatInput').focus();
+    }
+
+    // ═══════════════════════════════════════════════════════
+    // Sidebar Toggle
+    // ═══════════════════════════════════════════════════════
+    document.getElementById('sidebarToggle').addEventListener('click', () => {
+      document.getElementById('sidebar').classList.toggle('open');
+      document.getElementById('sidebarOverlay').classList.toggle('open');
+    });
+    document.getElementById('sidebarOverlay').addEventListener('click', () => {
+      document.getElementById('sidebar').classList.remove('open');
+      document.getElementById('sidebarOverlay').classList.remove('open');
+    });
+
+    /* spinner keyframe (reused from Phase 3) */
+    const styleEl = document.createElement('style');
+    styleEl.textContent = '@keyframes spin { to { transform: rotate(360deg); } }';
+    document.head.appendChild(styleEl);
+
+    // ═══════════════════════════════════════════════════════
+    // Executive Bot — Interactive Chart Analytics
+    // ═══════════════════════════════════════════════════════
+    let execStreaming = false;
+    let execChatHistory = []; // Full conversation history for multi-turn memory
+    let currentExecSessionId = null; // Track auto-save session ID
+    let isTempChat = false; // Temporary chat mode (no saving)
+    let autosaveTimer = null; // Debounce timer for auto-save
+
+    function addExecMessage(role, content) {
+      const messages = document.getElementById('execChatMessages');
+      const welcome = messages.querySelector('.chat-welcome');
+      if (welcome) welcome.remove();
+      const msgDiv = document.createElement('div');
+      msgDiv.className = `chat-msg ${role}`;
+      msgDiv.innerHTML = `
+        <div class="chat-msg-avatar">${role === 'user' ? '👤' : '📊'}</div>
+        <div class="chat-msg-content">${content}</div>
+      `;
+      messages.appendChild(msgDiv);
+      messages.scrollTop = messages.scrollHeight;
+      return msgDiv;
+    }
+
+    // ── Auto-save status indicator ──
+    function setAutosaveStatus(state, label) {
+      const el = document.getElementById('autosaveStatus');
+      const labelEl = document.getElementById('autosaveLabel');
+      if (!el || !labelEl) return;
+      el.className = 'autosave-status ' + state;
+      labelEl.textContent = label;
+    }
+
+    // ── Temp Chat toggle ──
+    function toggleTempChat() {
+      isTempChat = document.getElementById('tempChatToggle').checked;
+      const banner = document.getElementById('tempChatBanner');
+      if (isTempChat) {
+        banner.classList.add('visible');
+        setAutosaveStatus('temp', 'Temp mode');
+      } else {
+        banner.classList.remove('visible');
+        if (execChatHistory.length > 0 && currentExecSessionId) {
+          setAutosaveStatus('saved', 'Auto-saved');
+        } else {
+          setAutosaveStatus('', 'Ready');
+        }
+      }
+    }
+
+    // ── New Chat ──
+    function startNewExecChat() {
+      // Reset state
+      execChatHistory = [];
+      currentExecSessionId = null;
+      lastExecExchange = null;
+
+      // Clear chat messages and restore welcome
+      const msgContainer = document.getElementById('execChatMessages');
+      msgContainer.innerHTML = `
+        <div class="chat-welcome">
+          <div class="chat-welcome-icon">📊</div>
+          <h3>Executive Intelligence Dashboard</h3>
+          <p>I generate real-time interactive charts and data analysis for your engineering team. Ask me anything about performance, trends, or comparisons.</p>
+          <div class="chat-suggestions">
+            <button class="chat-suggestion" onclick="sendExecSuggestion('Show team velocity comparison as a bar chart')">Team velocity comparison</button>
+            <button class="chat-suggestion" onclick="sendExecSuggestion('Chart defect rates by developer')">Defect rates by developer</button>
+            <button class="chat-suggestion" onclick="sendExecSuggestion('Compare story points vs code quality for each developer')">Story points vs quality</button>
+            <button class="chat-suggestion" onclick="sendExecSuggestion('Visualize PR review activity across the team')">Review activity</button>
+          </div>
+        </div>
+      `;
+
+      // Reset auto-save indicator
+      if (!isTempChat) {
+        setAutosaveStatus('', 'Ready');
+      }
+    }
+
+    // ── Auto-save (debounced) ──
+    function triggerAutosave() {
+      if (isTempChat) return; // Skip in temp mode
+      if (execChatHistory.length === 0) return;
+
+      const userId = getExecUserId();
+      if (!userId) return;
+
+      // Debounce — wait 1.5s after last message before saving
+      clearTimeout(autosaveTimer);
+      setAutosaveStatus('saving', 'Saving...');
+
+      autosaveTimer = setTimeout(async () => {
+        const firstPrompt = execChatHistory.find(h => h.role === 'user')?.content || 'Untitled';
+        const lastResponse = execChatHistory.filter(h => h.role === 'assistant').pop()?.content || '';
+
+        try {
+          const res = await fetch('/api/exec-sessions/autosave', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', 'X-User-Id': userId },
+            body: JSON.stringify({
+              userId,
+              sessionId: currentExecSessionId,
+              prompt: firstPrompt,
+              response: lastResponse,
+              chart: lastExecExchange?.chart || null,
+              history: execChatHistory,
+              tags: [],
+            })
+          });
+          const data = await res.json();
+          if (res.ok) {
+            currentExecSessionId = data.id;
+            setAutosaveStatus('saved', data.isNew ? 'Saved ✓' : 'Updated ✓');
+          } else {
+            setAutosaveStatus('', 'Save failed');
+          }
+        } catch (err) {
+          console.error('Auto-save failed:', err);
+          setAutosaveStatus('', 'Save error');
+        }
+      }, 1500);
+    }
+
+    function addExecThinking() {
+      const messages = document.getElementById('execChatMessages');
+      const el = document.createElement('div');
+      el.className = 'chat-msg ai';
+      el.id = 'execThinking';
+      el.innerHTML = `
+        <div class="chat-msg-avatar">📊</div>
+        <div class="chat-msg-content">
+          <div class="chat-thinking">
+            <div class="chat-thinking-dots"><span></span><span></span><span></span></div>
+            Analyzing data & generating chart...
+          </div>
+        </div>
+      `;
+      messages.appendChild(el);
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    function removeExecThinking() {
+      const el = document.getElementById('execThinking');
+      if (el) el.remove();
+    }
+
+    function sendExecSuggestion(text) {
+      document.getElementById('execChatInput').value = text;
+      sendExecChat();
+    }
+
+    async function sendExecChat() {
+      if (execStreaming) return;
+      const input = document.getElementById('execChatInput');
+      const text = input.value.trim();
+      if (!text) return;
+
+      input.value = '';
+      input.style.height = 'auto';
+      execStreaming = true;
+      const sendBtn = document.getElementById('execSendBtn');
+      if (sendBtn) sendBtn.disabled = true;
+
+      addExecMessage('user', text.replace(/</g, '&lt;'));
+      addExecThinking();
+
+      try {
+        const model = document.getElementById('execModel')?.value || 'qwen3.5:4b';
+        const context = buildDevContext();
+
+        const res = await fetch('/api/executive-chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: text, context, model, history: execChatHistory })
+        });
+        const data = await res.json();
+        removeExecThinking();
+
+        if (!res.ok) throw new Error(data.error || 'Server error');
+
+        let html = '';
+        if (data.text) {
+          html += chatSimpleMarkdown(data.text);
+        }
+
+        if (data.chart) {
+          const canvasId = 'execChart-' + Date.now();
+          html += `<div style="margin-top:12px; padding:16px; background:var(--canvas); border:1px solid var(--border); border-radius:8px; position:relative;"><canvas id="${canvasId}" style="width:100%; height:280px;"></canvas></div>`;
+          addExecMessage('ai', html);
+
+          // Render interactive Chart.js chart after DOM update
+          setTimeout(() => {
+            const canvas = document.getElementById(canvasId);
+            if (canvas) {
+              const cfg = data.chart;
+              if (!cfg.options) cfg.options = {};
+              cfg.options.responsive = true;
+              cfg.options.maintainAspectRatio = false;
+              if (!cfg.options.animation) {
+                cfg.options.animation = { duration: 1200, easing: 'easeOutQuart' };
+              }
+              // Ensure nice tooltips
+              if (!cfg.options.plugins) cfg.options.plugins = {};
+              if (!cfg.options.plugins.tooltip) {
+                cfg.options.plugins.tooltip = {
+                  backgroundColor: '#0F1117',
+                  titleFont: { family: "'Inter',sans-serif", size: 12 },
+                  bodyFont: { family: "'JetBrains Mono',monospace", size: 11 },
+                  padding: 10,
+                  cornerRadius: 6
+                };
+              }
+              try {
+                new Chart(canvas, cfg);
+              } catch (chartErr) {
+                canvas.parentElement.innerHTML = `<span style="color:var(--red);font-size:0.79rem;">Chart rendering failed: ${chartErr.message}</span>`;
+              }
+            }
+          }, 50);
+        } else {
+          addExecMessage('ai', html || 'No response received.');
+        }
+
+        // Track in conversation history for multi-turn memory
+        execChatHistory.push({ role: 'user', content: text });
+        execChatHistory.push({ role: 'assistant', content: data.text || '' });
+
+        // Track for session saving and trigger auto-save
+        lastExecExchange = { prompt: text, response: data.text || '', chart: data.chart || null };
+        triggerAutosave();
+
+      } catch (err) {
+        removeExecThinking();
+        addExecMessage('ai', `<span style="color:var(--red)">Failed: ${err.message}</span><br><span style="font-size:0.79rem;color:var(--text-tertiary)">Make sure the server is running (<code>npm run dev</code>) and Ollama is available.</span>`);
+      }
+
+      execStreaming = false;
+      if (sendBtn) sendBtn.disabled = false;
+      document.getElementById('execChatInput').focus();
+    }
+
+    // ═══════════════════════════════════════════════════════
+    // Executive Session RAG — Save / Load / Search
+    // ═══════════════════════════════════════════════════════
+
+    // Map roles to authorized user IDs
+    const ROLE_TO_USER_ID = {
+      director: 'director-001',
+    };
+
+    // Last exec exchange (tracked for save)
+    let lastExecExchange = null;
+
+    function getExecUserId() {
+      return ROLE_TO_USER_ID[currentRole] || null;
+    }
+
+    function showSaveToast(msg) {
+      const el = document.createElement('div');
+      el.className = 'save-toast';
+      el.textContent = msg;
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 2500);
+    }
+
+    // Save the full conversation as a session
+    async function saveExecSession() {
+      const userId = getExecUserId();
+      if (!userId) {
+        showSaveToast('⛔ Not authorized to save sessions');
+        return;
+      }
+      if (execChatHistory.length === 0) {
+        showSaveToast('Nothing to save yet');
+        return;
+      }
+
+      // Use the first user message as the session title
+      const firstPrompt = execChatHistory.find(h => h.role === 'user')?.content || 'Untitled';
+      const lastResponse = execChatHistory.filter(h => h.role === 'assistant').pop()?.content || '';
+
+      try {
+        const res = await fetch('/api/exec-sessions/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-User-Id': userId },
+          body: JSON.stringify({
+            userId,
+            prompt: firstPrompt,
+            response: lastResponse,
+            chart: lastExecExchange?.chart || null,
+            history: execChatHistory,
+            tags: [],
+          })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showSaveToast(`✅ Session saved — ${execChatHistory.length} messages (${data.total} total)`);
+        } else {
+          showSaveToast(`⛔ ${data.error}`);
+        }
+      } catch (err) {
+        showSaveToast(`❌ Save failed: ${err.message}`);
+      }
+    }
+
+    // Toggle session panel
+    function toggleSessionPanel() {
+      const panel = document.getElementById('execSessionPanel');
+      const isVisible = panel.classList.contains('visible');
+      if (isVisible) {
+        panel.classList.remove('visible');
+        document.getElementById('execHistoryBtn').classList.remove('active');
+      } else {
+        panel.classList.add('visible');
+        document.getElementById('execHistoryBtn').classList.add('active');
+        loadSessionList();
+      }
+    }
+
+    // Load session list from server
+    async function loadSessionList() {
+      const userId = getExecUserId();
+      if (!userId) {
+        renderSessionList([], 'Not authorized');
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/exec-sessions/list?userId=${userId}`, {
+          headers: { 'X-User-Id': userId }
+        });
+        const data = await res.json();
+        if (res.ok) {
+          renderSessionList(data.sessions);
+          document.getElementById('sessionPanelTitle').textContent = `📂 Saved Sessions (${data.total})`;
+        } else {
+          renderSessionList([], data.error);
+        }
+      } catch (err) {
+        renderSessionList([], err.message);
+      }
+    }
+
+    // Render session list items
+    function renderSessionList(sessions, errorMsg) {
+      const container = document.getElementById('sessionPanelList');
+      if (errorMsg) {
+        container.innerHTML = `<div class="session-empty">⚠️ ${errorMsg}</div>`;
+        return;
+      }
+      if (!sessions || sessions.length === 0) {
+        container.innerHTML = '<div class="session-empty">No saved sessions yet.</div>';
+        return;
+      }
+
+      container.innerHTML = sessions.slice().reverse().map(s => {
+        const dt = new Date(s.timestamp);
+        const timeStr = dt.toLocaleDateString() + ' ' + dt.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+        const msgCount = s.messageCount ? ` · ${s.messageCount} msgs` : '';
+        return `
+          <div class="session-item" onclick="loadSession('${s.id}')">
+            <div class="session-item-icon">${s.hasChart ? '📊' : '💬'}</div>
+            <div class="session-item-body">
+              <div class="session-item-prompt">${s.prompt.replace(/</g,'&lt;')}</div>
+              <div class="session-item-meta">${timeStr}${msgCount}</div>
+            </div>
+            <button class="session-item-del" onclick="event.stopPropagation(); deleteSession('${s.id}')" title="Delete">🗑</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Load a specific session — restore full conversation and AI memory
+    async function loadSession(sessionId) {
+      const userId = getExecUserId();
+      if (!userId) return;
+
+      try {
+        const res = await fetch(`/api/exec-sessions/${sessionId}?userId=${userId}`, {
+          headers: { 'X-User-Id': userId }
+        });
+        const session = await res.json();
+        if (!res.ok) return;
+
+        // Close panel
+        document.getElementById('execSessionPanel').classList.remove('visible');
+        document.getElementById('execHistoryBtn').classList.remove('active');
+
+        // Clear current chat
+        const msgContainer = document.getElementById('execChatMessages');
+        msgContainer.innerHTML = '';
+
+        // Restore conversation history for AI memory
+        if (session.history && session.history.length > 0) {
+          execChatHistory = [...session.history];
+
+          // Show restored session header
+          const headerDiv = document.createElement('div');
+          headerDiv.style.cssText = 'text-align:center;padding:12px;font-size:0.71rem;color:var(--purple);font-family:var(--font-mono);border-bottom:1px solid var(--border);margin-bottom:8px;';
+          headerDiv.textContent = `📂 Restored session from ${new Date(session.timestamp).toLocaleDateString()} — ${session.history.length} messages`;
+          msgContainer.appendChild(headerDiv);
+
+          // Replay all messages visually
+          for (const turn of session.history) {
+            if (turn.role === 'user') {
+              addExecMessage('user', turn.content.replace(/</g, '&lt;'));
+            } else {
+              addExecMessage('ai', chatSimpleMarkdown(turn.content));
+            }
+          }
+        } else {
+          // Legacy session (single prompt/response, no history array)
+          execChatHistory = [];
+          if (session.prompt) {
+            execChatHistory.push({ role: 'user', content: session.prompt });
+            addExecMessage('user', `<span style="color:var(--purple);font-size:0.71rem;font-family:var(--font-mono)">📂 Recalled from ${new Date(session.timestamp).toLocaleDateString()}</span><br>${session.prompt.replace(/</g,'&lt;')}`);
+          }
+          if (session.response) {
+            execChatHistory.push({ role: 'assistant', content: session.response });
+            let html = chatSimpleMarkdown(session.response);
+            if (session.chart) {
+              const canvasId = 'execChart-recall-' + Date.now();
+              html += `<div style="margin-top:12px; padding:16px; background:var(--canvas); border:1px solid var(--border); border-radius:8px; position:relative;"><canvas id="${canvasId}" style="width:100%; height:280px;"></canvas></div>`;
+              addExecMessage('ai', html);
+              setTimeout(() => {
+                const canvas = document.getElementById(canvasId);
+                if (canvas) {
+                  const cfg = session.chart;
+                  if (!cfg.options) cfg.options = {};
+                  cfg.options.responsive = true;
+                  cfg.options.maintainAspectRatio = false;
+                  try { new Chart(canvas, cfg); } catch (e) {
+                    canvas.parentElement.innerHTML = `<span style="color:var(--red);">Chart render failed</span>`;
+                  }
+                }
+              }, 50);
+            } else {
+              addExecMessage('ai', html || 'No response recorded.');
+            }
+          }
+        }
+
+        // Track loaded session for continued auto-saving
+        currentExecSessionId = sessionId;
+        lastExecExchange = {
+          prompt: session.prompt,
+          response: session.response,
+          chart: session.chart,
+        };
+        if (!isTempChat) {
+          setAutosaveStatus('saved', 'Restored ✓');
+        }
+
+        showSaveToast(`📂 Session restored — AI remembers ${execChatHistory.length} messages`);
+      } catch (err) {
+        showSaveToast(`❌ Load failed: ${err.message}`);
+      }
+    }
+
+    // Delete a session
+    async function deleteSession(sessionId) {
+      const userId = getExecUserId();
+      if (!userId) return;
+      try {
+        await fetch(`/api/exec-sessions/${sessionId}?userId=${userId}`, {
+          method: 'DELETE',
+          headers: { 'X-User-Id': userId }
+        });
+        loadSessionList();
+        showSaveToast('🗑 Session deleted');
+      } catch (err) {
+        showSaveToast(`❌ ${err.message}`);
+      }
+    }
+
+    // RAG search
+    async function searchExecSessions() {
+      const userId = getExecUserId();
+      const query = document.getElementById('execSearchInput').value.trim();
+      if (!userId) {
+        showSaveToast('⛔ Not authorized');
+        return;
+      }
+      if (!query) {
+        // If empty, just show all
+        const panel = document.getElementById('execSessionPanel');
+        if (!panel.classList.contains('visible')) {
+          panel.classList.add('visible');
+          document.getElementById('execHistoryBtn').classList.add('active');
+        }
+        loadSessionList();
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/exec-sessions/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-User-Id': userId },
+          body: JSON.stringify({ userId, query, topN: 10 })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          const panel = document.getElementById('execSessionPanel');
+          panel.classList.add('visible');
+          document.getElementById('execHistoryBtn').classList.add('active');
+          document.getElementById('sessionPanelTitle').textContent = `🔍 Search Results (${data.total})`;
+          // Map results to the same format as list
+          const items = data.results.map(s => ({
+            id: s.id,
+            timestamp: s.timestamp,
+            prompt: s.prompt,
+            hasChart: !!s.chart,
+            tags: s.tags || [],
+          }));
+          renderSessionList(items);
+        } else {
+          showSaveToast(`⚠️ ${data.error}`);
+        }
+      } catch (err) {
+        showSaveToast(`❌ Search failed: ${err.message}`);
+      }
+    }
+
+  </script>
+</body>
+</html>

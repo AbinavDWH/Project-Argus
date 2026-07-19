@@ -1,0 +1,1313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EngineerPulse — Impact Dashboard</title>
+  <meta name="description" content="Engineering Intelligence Platform — Phase 2 Impact Dashboard. Anti-gaming code quality analytics.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="/vendor/chart.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --sidebar: #0F1117;
+      --sidebar-hover: #1A1D27;
+      --sidebar-active: #242735;
+      --canvas: #FFFFFF;
+      --canvas-alt: #F7F8FA;
+      --teal: #00C9A7;
+      --teal-dim: rgba(0, 201, 167, 0.12);
+      --teal-subtle: rgba(0, 201, 167, 0.04);
+      --amber: #F5A623;
+      --amber-dim: rgba(245, 166, 35, 0.12);
+      --blue: #3B82F6;
+      --blue-dim: rgba(59, 130, 246, 0.12);
+      --purple: #8B5CF6;
+      --purple-dim: rgba(139, 92, 246, 0.12);
+      --red: #EF4444;
+      --red-dim: rgba(239, 68, 68, 0.10);
+      --green: #22C55E;
+      --green-dim: rgba(34, 197, 94, 0.10);
+      --text-primary: #111827;
+      --text-secondary: #6B7280;
+      --text-tertiary: #9CA3AF;
+      --border: #E5E7EB;
+      --sidebar-width: 240px;
+      --font-sans: 'Inter', -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+    }
+
+    html { font-size: 14px; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--canvas);
+      color: var(--text-primary);
+      display: flex;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Sidebar ──────────────────────────────────────── */
+    .sidebar {
+      width: var(--sidebar-width);
+      min-height: 100vh;
+      background: var(--sidebar);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 100;
+      transition: transform 0.25s ease;
+    }
+
+    .sidebar-brand {
+      padding: 24px 20px 20px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .sidebar-brand h1 {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #fff;
+    }
+
+    .sidebar-brand span {
+      display: block;
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+      margin-top: 2px;
+      font-weight: 400;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .sidebar-nav {
+      flex: 1;
+      padding: 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .sidebar-nav a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      color: rgba(255,255,255,0.55);
+      text-decoration: none;
+      font-size: 0.86rem;
+      font-weight: 500;
+      border-radius: 6px;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .sidebar-nav a:hover { background: var(--sidebar-hover); color: rgba(255,255,255,0.85); }
+    .sidebar-nav a.active { background: var(--sidebar-active); color: #fff; }
+    .sidebar-nav a svg { width: 18px; height: 18px; flex-shrink: 0; opacity: 0.6; }
+    .sidebar-nav a.active svg { opacity: 1; }
+
+    .sidebar-section-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: rgba(255,255,255,0.25);
+      padding: 20px 12px 6px;
+      font-weight: 600;
+    }
+
+    .sidebar-footer {
+      padding: 16px 20px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      font-size: 0.71rem;
+      color: rgba(255,255,255,0.25);
+    }
+
+    .sidebar-footer .version {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+    }
+
+    .sidebar-toggle {
+      display: none;
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 200;
+      background: var(--sidebar);
+      border: none;
+      color: #fff;
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sidebar-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      z-index: 90;
+    }
+
+    /* ── Main ─────────────────────────────────────────── */
+    .main {
+      margin-left: var(--sidebar-width);
+      flex: 1;
+      min-height: 100vh;
+    }
+
+    .topbar {
+      padding: 20px 32px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--canvas);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .topbar-left h2 { font-size: 1.14rem; font-weight: 700; letter-spacing: -0.01em; }
+    .topbar-left p { font-size: 0.79rem; color: var(--text-secondary); margin-top: 1px; }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .phase-badge {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 4px;
+      background: var(--teal-dim);
+      color: var(--teal);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .content {
+      padding: 28px 32px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .section-header {
+      font-size: 0.79rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      margin-bottom: 12px;
+    }
+
+    /* ── Filters Bar ──────────────────────────────────── */
+    .filters-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 14px 20px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--canvas-alt);
+    }
+
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .filter-label {
+      font-size: 0.71rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .filter-select {
+      font-family: var(--font-sans);
+      font-size: 0.79rem;
+      padding: 5px 10px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--canvas);
+      color: var(--text-primary);
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .filter-select:focus { border-color: var(--teal); }
+
+    .filter-sep {
+      width: 1px;
+      height: 24px;
+      background: var(--border);
+      flex-shrink: 0;
+    }
+
+    .filter-toggle {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+
+    .filter-toggle input[type="checkbox"] {
+      accent-color: var(--teal);
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+    }
+
+    /* ── Impact Matrix (Scatter) ──────────────────────── */
+    .matrix-container {
+      display: grid;
+      grid-template-columns: 1fr 360px;
+      gap: 28px;
+    }
+
+    .chart-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 24px;
+      background: var(--canvas);
+      position: relative;
+    }
+
+    .chart-card canvas { width: 100% !important; }
+
+    .quadrant-labels {
+      position: absolute;
+      inset: 48px 24px 48px 56px;
+      pointer-events: none;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+    }
+
+    .q-label {
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-start;
+      padding: 8px 12px;
+      font-size: 0.64rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      opacity: 0.6;
+    }
+
+    .q-label.q-tl { color: var(--text-tertiary); align-items: flex-start; justify-content: flex-start; }
+    .q-label.q-tr { color: var(--teal); align-items: flex-start; justify-content: flex-end; text-align: right; }
+    .q-label.q-bl { color: var(--red); align-items: flex-end; justify-content: flex-start; }
+    .q-label.q-br { color: var(--amber); align-items: flex-end; justify-content: flex-end; text-align: right; }
+
+    /* ── Sprint Breakdown Panel ───────────────────────── */
+    .breakdown-panel {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--canvas);
+      display: flex;
+      flex-direction: column;
+      max-height: 520px;
+    }
+
+    .breakdown-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--canvas-alt);
+      border-radius: 8px 8px 0 0;
+    }
+
+    .breakdown-header .dev-id {
+      font-family: var(--font-mono);
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .breakdown-header .dev-subtitle {
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+      margin-top: 2px;
+    }
+
+    .breakdown-empty {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 20px;
+      text-align: center;
+    }
+
+    .breakdown-empty-inner svg {
+      width: 36px;
+      height: 36px;
+      color: var(--border);
+      margin-bottom: 12px;
+    }
+
+    .breakdown-empty-inner p {
+      font-size: 0.79rem;
+      color: var(--text-tertiary);
+    }
+
+    .breakdown-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0;
+    }
+
+    .breakdown-body::-webkit-scrollbar { width: 5px; }
+    .breakdown-body::-webkit-scrollbar-track { background: transparent; }
+    .breakdown-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    .breakdown-section {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .breakdown-section:last-child { border-bottom: none; }
+
+    .breakdown-section-title {
+      font-size: 0.68rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-tertiary);
+      margin-bottom: 10px;
+    }
+
+    .breakdown-stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 0;
+    }
+
+    .breakdown-stat-label {
+      font-size: 0.79rem;
+      color: var(--text-secondary);
+    }
+
+    .breakdown-stat-val {
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .pr-list { display: flex; flex-direction: column; gap: 6px; }
+
+    .pr-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.79rem;
+      transition: background 0.1s;
+    }
+
+    .pr-item:hover { background: var(--canvas-alt); }
+
+    .pr-item .pr-name {
+      flex: 1;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pr-item .pr-ast {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--teal);
+      white-space: nowrap;
+    }
+
+    .pr-item .pr-boilerplate {
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      color: var(--text-tertiary);
+      background: var(--canvas-alt);
+      padding: 1px 6px;
+      border-radius: 3px;
+    }
+
+    .oncall-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      color: var(--amber);
+      background: var(--amber-dim);
+      padding: 3px 8px;
+      border-radius: 4px;
+    }
+
+    .incident-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 0;
+      font-size: 0.79rem;
+      color: var(--text-secondary);
+    }
+
+    .incident-item .incident-id {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--amber);
+    }
+
+    .squash-group {
+      padding: 6px 10px;
+      border-left: 3px solid var(--border);
+      margin-bottom: 6px;
+    }
+
+    .squash-title {
+      font-size: 0.79rem;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .squash-count {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--text-tertiary);
+      margin-top: 1px;
+    }
+
+    /* ── Quality Table ────────────────────────────────── */
+    .table-container {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .table-container table { width: 100%; border-collapse: collapse; }
+    .table-container thead { background: var(--canvas-alt); }
+
+    .table-container th {
+      padding: 10px 16px;
+      font-size: 0.71rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+      transition: color 0.15s;
+    }
+
+    .table-container th:hover { color: var(--text-primary); }
+    .table-container th .sort-icon { display: inline-block; margin-left: 4px; opacity: 0.3; font-size: 0.68rem; }
+    .table-container th.sorted .sort-icon { opacity: 1; color: var(--teal); }
+
+    .table-container td {
+      padding: 12px 16px;
+      font-size: 0.86rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    .table-container tr:last-child td { border-bottom: none; }
+    .table-container tbody tr { transition: background 0.1s; cursor: pointer; }
+    .table-container tbody tr:hover { background: var(--canvas-alt); }
+    .table-container tbody tr.selected { background: var(--teal-dim); }
+
+    .rank-cell {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--text-tertiary);
+      width: 48px;
+    }
+
+    .rank-cell.top-3 { color: var(--teal); }
+
+    .uuid-cell {
+      font-family: var(--font-mono);
+      font-weight: 500;
+    }
+
+    .metric-val {
+      font-family: var(--font-mono);
+      font-weight: 500;
+    }
+
+    .delta-positive {
+      color: var(--red);
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .delta-negative {
+      color: var(--green);
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .delta-arrow {
+      font-size: 0.79rem;
+      line-height: 1;
+    }
+
+    .score-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .score-bar-track {
+      flex: 1;
+      height: 4px;
+      background: var(--canvas-alt);
+      border-radius: 2px;
+      overflow: hidden;
+      max-width: 60px;
+    }
+
+    .score-bar-fill {
+      height: 100%;
+      border-radius: 2px;
+      transition: width 0.3s ease;
+    }
+
+    .defect-rate-low { color: var(--green); }
+    .defect-rate-med { color: var(--amber); }
+    .defect-rate-high { color: var(--red); }
+
+    /* ── Responsive ────────────────────────────────────── */
+    @media (max-width: 1200px) {
+      .matrix-container { grid-template-columns: 1fr; }
+      .breakdown-panel { max-height: none; }
+    }
+
+    @media (max-width: 768px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .sidebar-toggle { display: flex; }
+      .sidebar-overlay.open { display: block; }
+      .main { margin-left: 0; }
+      .topbar { padding: 16px 20px; padding-left: 60px; }
+      .content { padding: 20px 16px 40px; }
+      .filters-bar { padding: 12px 14px; }
+      .table-container { overflow-x: auto; }
+      .table-container table { min-width: 820px; }
+    }
+  </style>
+</head>
+<body>
+  <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <h1>EngineerPulse</h1>
+      <span>Impact Dashboard</span>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="index.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        Dashboard
+      </a>
+      <a href="pipelines.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        Pipelines
+      </a>
+      <a href="impact.html" class="active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+        Impact Matrix
+      </a>
+      <a href="team.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Team
+      </a>
+      <div class="sidebar-section-label">Analysis</div>
+      <a href="analyze.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M10 12l2 2 4-4"/></svg>
+        Repo Analyzer
+      </a>
+      <a href="reports.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Report Hub
+      </a>
+      <div class="sidebar-section-label">Sources</div>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+        GitHub
+      </a>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        Jira
+      </a>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        CI/CD
+      </a>
+      <div class="sidebar-section-label">AI Layer</div>
+      <a href="insights.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+        AI Insights
+      </a>
+      <a href="console.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        Review Console
+      </a>
+      <div class="sidebar-section-label">Settings</div>
+      <a href="config.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Configuration
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      Phase 2 — Impact Analytics<br>
+      <span class="version">v0.2.0-alpha</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div class="topbar-left">
+        <h2>Impact Dashboard</h2>
+        <p>Sprint 24-12 · Jun 10 – Jun 24, 2026</p>
+      </div>
+      <div class="topbar-right">
+        <span class="phase-badge">Phase 2</span>
+      </div>
+    </div>
+
+    <div class="content">
+      <!-- Filters Bar -->
+      <div class="filters-bar">
+        <div class="filter-group">
+          <span class="filter-label">Team</span>
+          <select class="filter-select" id="filterTeam">
+            <option value="all">All Teams</option>
+            <option value="platform">Platform</option>
+            <option value="frontend">Frontend</option>
+            <option value="infra">Infrastructure</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">Sprint</span>
+          <select class="filter-select" id="filterSprint">
+            <option value="24-12" selected>24-12 (Current)</option>
+            <option value="24-11">24-11</option>
+            <option value="24-10">24-10</option>
+            <option value="24-09">24-09</option>
+          </select>
+        </div>
+        <div class="filter-sep"></div>
+        <label class="filter-toggle">
+          <input type="checkbox" id="filterOnCall"> Hide on-call weeks
+        </label>
+        <label class="filter-toggle">
+          <input type="checkbox" id="filterBoilerplate"> Hide boilerplate PRs
+        </label>
+        <label class="filter-toggle">
+          <input type="checkbox" id="filterComplexity"> Show only complexity-reducing PRs
+        </label>
+      </div>
+
+      <!-- Impact Matrix + Sprint Breakdown -->
+      <section>
+        <div class="section-header">Impact Matrix</div>
+        <div class="matrix-container">
+          <div class="chart-card" style="min-height: 420px;">
+            <div class="quadrant-labels">
+              <div class="q-label q-tl">Careful, Low Output</div>
+              <div class="q-label q-tr">High Output, High Quality</div>
+              <div class="q-label q-bl">Needs Attention</div>
+              <div class="q-label q-br">High Output, Risky</div>
+            </div>
+            <canvas id="scatterChart"></canvas>
+          </div>
+          <!-- Sprint Breakdown Panel -->
+          <div class="breakdown-panel" id="breakdownPanel">
+            <div class="breakdown-header">
+              <div class="dev-id" id="breakdownDevId">Select a developer</div>
+              <div class="dev-subtitle" id="breakdownSubtitle">Click a dot on the Impact Matrix</div>
+            </div>
+            <div class="breakdown-empty" id="breakdownEmpty">
+              <div class="breakdown-empty-inner">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <p>Click a dot in the scatter plot to view sprint breakdown for that developer.</p>
+              </div>
+            </div>
+            <div class="breakdown-body" id="breakdownBody" style="display:none;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Code Quality Leaderboard -->
+      <section>
+        <div class="section-header">Code Quality Leaderboard</div>
+        <div class="table-container">
+          <table id="qualityTable">
+            <thead>
+              <tr>
+                <th data-key="rank" style="width:48px">Rank <span class="sort-icon">↕</span></th>
+                <th data-key="uuid">Developer <span class="sort-icon">↕</span></th>
+                <th data-key="astChanges">AST Logic Changes <span class="sort-icon">↕</span></th>
+                <th data-key="complexityDelta">Complexity Delta <span class="sort-icon">↕</span></th>
+                <th data-key="coverageDelta">Coverage Delta <span class="sort-icon">↕</span></th>
+                <th data-key="sonarScore">SonarQube Score <span class="sort-icon">↕</span></th>
+                <th data-key="defectRate">Defect Rate <span class="sort-icon">↕</span></th>
+              </tr>
+            </thead>
+            <tbody id="qualityTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    // ── Mock Data ──────────────────────────────────────────
+
+    const DEVELOPERS = [
+      {
+        uuid: 'eng-a3f9', team: 'platform',
+        storyPoints: 21, defectRate: 0.05, prsReviewed: 14,
+        astChanges: 342, complexityDelta: -12, coverageDelta: +3.2, sonarScore: 94, defectRateVal: 0.05,
+        prs: [
+          { name: 'Refactor auth token flow', ast: 87, boilerplate: false },
+          { name: 'Add rate limiter middleware', ast: 124, boilerplate: false },
+          { name: 'Update OpenAPI spec v3', ast: 18, boilerplate: true },
+          { name: 'Fix race condition in cache', ast: 63, boilerplate: false },
+          { name: 'Migrate config schema', ast: 50, boilerplate: false },
+        ],
+        incidents: [],
+        onCall: false,
+        squashes: [
+          { title: 'Auth refactor (4 commits → 1)', count: 4 },
+          { title: 'Rate limiter iteration (6 commits → 1)', count: 6 },
+        ],
+        spFiltered: 18,
+      },
+      {
+        uuid: 'eng-b72c', team: 'frontend',
+        storyPoints: 18, defectRate: 0.12, prsReviewed: 9,
+        astChanges: 218, complexityDelta: +8, coverageDelta: -1.1, sonarScore: 78, defectRateVal: 0.12,
+        prs: [
+          { name: 'Dashboard chart component', ast: 94, boilerplate: false },
+          { name: 'Fix tooltip z-index', ast: 12, boilerplate: false },
+          { name: 'Add storybook configs', ast: 8, boilerplate: true },
+          { name: 'Refactor sidebar state', ast: 67, boilerplate: false },
+        ],
+        incidents: [],
+        onCall: false,
+        squashes: [
+          { title: 'Chart iterations (3 commits → 1)', count: 3 },
+        ],
+        spFiltered: 16,
+      },
+      {
+        uuid: 'eng-d4e1', team: 'platform',
+        storyPoints: 26, defectRate: 0.03, prsReviewed: 18,
+        astChanges: 489, complexityDelta: -24, coverageDelta: +5.7, sonarScore: 97, defectRateVal: 0.03,
+        prs: [
+          { name: 'Rewrite query optimizer', ast: 201, boilerplate: false },
+          { name: 'Extract shared validation lib', ast: 134, boilerplate: false },
+          { name: 'Remove dead code paths', ast: 78, boilerplate: false },
+          { name: 'Add integration test suite', ast: 56, boilerplate: false },
+          { name: 'Update CI matrix config', ast: 10, boilerplate: true },
+          { name: 'Simplify error handler chain', ast: 10, boilerplate: false },
+        ],
+        incidents: [],
+        onCall: false,
+        squashes: [
+          { title: 'Query optimizer (11 commits → 2)', count: 11 },
+          { title: 'Validation lib (5 commits → 1)', count: 5 },
+        ],
+        spFiltered: 24,
+      },
+      {
+        uuid: 'eng-f08a', team: 'infra',
+        storyPoints: 8, defectRate: 0.22, prsReviewed: 4,
+        astChanges: 97, complexityDelta: +15, coverageDelta: -2.4, sonarScore: 64, defectRateVal: 0.22,
+        prs: [
+          { name: 'Add monitoring sidecar', ast: 43, boilerplate: false },
+          { name: 'Patch TLS cert rotation', ast: 31, boilerplate: false },
+          { name: 'Update Helm values', ast: 6, boilerplate: true },
+        ],
+        incidents: [
+          { id: 'INC-4821', desc: 'P1 — DNS failover escalation' },
+          { id: 'INC-4833', desc: 'P2 — Certificate expiry alert' },
+        ],
+        onCall: true,
+        squashes: [],
+        spFiltered: 6,
+      },
+      {
+        uuid: 'eng-c5b3', team: 'frontend',
+        storyPoints: 15, defectRate: 0.08, prsReviewed: 11,
+        astChanges: 276, complexityDelta: -6, coverageDelta: +2.0, sonarScore: 88, defectRateVal: 0.08,
+        prs: [
+          { name: 'Accessible modal component', ast: 82, boilerplate: false },
+          { name: 'Keyboard nav for data grid', ast: 105, boilerplate: false },
+          { name: 'Update i18n strings', ast: 14, boilerplate: true },
+          { name: 'Fix focus trap edge case', ast: 47, boilerplate: false },
+          { name: 'Add ARIA live regions', ast: 28, boilerplate: false },
+        ],
+        incidents: [],
+        onCall: false,
+        squashes: [
+          { title: 'Modal a11y (7 commits → 2)', count: 7 },
+        ],
+        spFiltered: 13,
+      },
+      {
+        uuid: 'eng-e917', team: 'platform',
+        storyPoints: 22, defectRate: 0.14, prsReviewed: 7,
+        astChanges: 310, complexityDelta: +11, coverageDelta: +0.8, sonarScore: 72, defectRateVal: 0.14,
+        prs: [
+          { name: 'Event sourcing prototype', ast: 156, boilerplate: false },
+          { name: 'Add saga orchestrator', ast: 98, boilerplate: false },
+          { name: 'Wire up projections', ast: 42, boilerplate: false },
+          { name: 'Scaffold CQRS boilerplate', ast: 14, boilerplate: true },
+        ],
+        incidents: [],
+        onCall: false,
+        squashes: [
+          { title: 'Event sourcing (9 commits → 2)', count: 9 },
+        ],
+        spFiltered: 19,
+      },
+      {
+        uuid: 'eng-8a2d', team: 'infra',
+        storyPoints: 12, defectRate: 0.06, prsReviewed: 16,
+        astChanges: 184, complexityDelta: -18, coverageDelta: +4.1, sonarScore: 91, defectRateVal: 0.06,
+        prs: [
+          { name: 'Consolidate deploy scripts', ast: 72, boilerplate: false },
+          { name: 'Remove legacy provisioner', ast: 54, boilerplate: false },
+          { name: 'Add canary release gate', ast: 38, boilerplate: false },
+          { name: 'Update Terraform modules', ast: 12, boilerplate: true },
+          { name: 'Simplify rollback procedure', ast: 8, boilerplate: false },
+        ],
+        incidents: [],
+        onCall: false,
+        squashes: [
+          { title: 'Deploy consolidation (4 commits → 1)', count: 4 },
+        ],
+        spFiltered: 10,
+      },
+      {
+        uuid: 'eng-1fc6', team: 'frontend',
+        storyPoints: 10, defectRate: 0.18, prsReviewed: 5,
+        astChanges: 143, complexityDelta: +4, coverageDelta: -0.5, sonarScore: 69, defectRateVal: 0.18,
+        prs: [
+          { name: 'Add animation library', ast: 61, boilerplate: false },
+          { name: 'Page transition effects', ast: 52, boilerplate: false },
+          { name: 'Add Lottie loader config', ast: 9, boilerplate: true },
+          { name: 'Fix animation memory leak', ast: 21, boilerplate: false },
+        ],
+        incidents: [
+          { id: 'INC-4840', desc: 'P3 — Animation jank on Safari' },
+        ],
+        onCall: true,
+        squashes: [],
+        spFiltered: 8,
+      },
+    ];
+
+    // ── Scatter Plot ──────────────────────────────────────
+
+    let scatterChart;
+    let selectedDevIndex = null;
+
+    function renderScatterPlot() {
+      const ctx = document.getElementById('scatterChart').getContext('2d');
+
+      // Quadrant background plugin
+      const quadrantPlugin = {
+        id: 'quadrantBg',
+        beforeDraw(chart) {
+          const { ctx: c, chartArea: { left, right, top, bottom }, scales: { x, y } } = chart;
+          const midX = x.getPixelForValue((x.max + x.min) / 2);
+          const midY = y.getPixelForValue((y.max + y.min) / 2);
+
+          // Top-left: careful, low output — neutral
+          c.fillStyle = 'rgba(156, 163, 175, 0.03)';
+          c.fillRect(left, top, midX - left, midY - top);
+
+          // Top-right: high output, high quality — teal tint
+          c.fillStyle = 'rgba(0, 201, 167, 0.04)';
+          c.fillRect(midX, top, right - midX, midY - top);
+
+          // Bottom-left: needs attention — red tint
+          c.fillStyle = 'rgba(239, 68, 68, 0.03)';
+          c.fillRect(left, midY, midX - left, bottom - midY);
+
+          // Bottom-right: high output, risky — amber tint
+          c.fillStyle = 'rgba(245, 166, 35, 0.04)';
+          c.fillRect(midX, midY, right - midX, bottom - midY);
+
+          // Draw crosshair lines
+          c.save();
+          c.setLineDash([4, 4]);
+          c.strokeStyle = '#E5E7EB';
+          c.lineWidth = 1;
+          c.beginPath();
+          c.moveTo(midX, top);
+          c.lineTo(midX, bottom);
+          c.stroke();
+          c.beginPath();
+          c.moveTo(left, midY);
+          c.lineTo(right, midY);
+          c.stroke();
+          c.restore();
+        }
+      };
+
+      const data = DEVELOPERS.map((d, i) => ({
+        x: d.storyPoints,
+        y: d.defectRate,
+        r: Math.max(6, d.prsReviewed * 1.5),
+        devIndex: i,
+      }));
+
+      scatterChart = new Chart(ctx, {
+        type: 'bubble',
+        data: {
+          datasets: [{
+            data: data,
+            backgroundColor: data.map((_, i) =>
+              i === selectedDevIndex ? 'rgba(0, 201, 167, 0.85)' : 'rgba(0, 201, 167, 0.45)'
+            ),
+            borderColor: data.map((_, i) =>
+              i === selectedDevIndex ? '#00C9A7' : 'rgba(0, 201, 167, 0.7)'
+            ),
+            borderWidth: data.map((_, i) => i === selectedDevIndex ? 3 : 1.5),
+            hoverBackgroundColor: 'rgba(0, 201, 167, 0.75)',
+            hoverBorderColor: '#00C9A7',
+            hoverBorderWidth: 2,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0F1117',
+              titleFont: { family: "'JetBrains Mono', monospace", size: 12, weight: '600' },
+              bodyFont: { family: "'JetBrains Mono', monospace", size: 11 },
+              padding: 12,
+              cornerRadius: 6,
+              displayColors: false,
+              callbacks: {
+                title(items) {
+                  const dev = DEVELOPERS[items[0].raw.devIndex];
+                  return dev.uuid;
+                },
+                label(item) {
+                  const dev = DEVELOPERS[item.raw.devIndex];
+                  return [
+                    `Story Points: ${dev.storyPoints}`,
+                    `Defect Rate: ${dev.defectRate.toFixed(2)}`,
+                    `PRs Reviewed: ${dev.prsReviewed}`,
+                    `AST Changes: ${dev.astChanges}`,
+                  ];
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              title: {
+                display: true,
+                text: 'Story Points Completed',
+                font: { family: "'Inter', sans-serif", size: 11, weight: '600' },
+                color: '#9CA3AF',
+              },
+              grid: { color: '#F3F4F6' },
+              ticks: {
+                font: { family: "'JetBrains Mono', monospace", size: 10 },
+                color: '#9CA3AF',
+              },
+              border: { display: false },
+              min: 0,
+              max: 32,
+            },
+            y: {
+              title: {
+                display: true,
+                text: 'Defect Injection Rate (bugs/PR) ↓ better',
+                font: { family: "'Inter', sans-serif", size: 11, weight: '600' },
+                color: '#9CA3AF',
+              },
+              grid: { color: '#F3F4F6' },
+              ticks: {
+                font: { family: "'JetBrains Mono', monospace", size: 10 },
+                color: '#9CA3AF',
+                callback: v => v.toFixed(2),
+              },
+              border: { display: false },
+              min: 0,
+              max: 0.28,
+              reverse: true,
+            },
+          },
+          onClick(event, elements) {
+            if (elements.length > 0) {
+              const idx = elements[0].element.$context.raw.devIndex;
+              selectDeveloper(idx);
+            }
+          },
+          interaction: {
+            mode: 'nearest',
+            intersect: true,
+          },
+        },
+        plugins: [quadrantPlugin],
+      });
+    }
+
+    // ── Sprint Breakdown Panel ────────────────────────────
+
+    function selectDeveloper(idx) {
+      selectedDevIndex = idx;
+      const dev = DEVELOPERS[idx];
+
+      document.getElementById('breakdownDevId').textContent = dev.uuid;
+      document.getElementById('breakdownSubtitle').textContent =
+        `${dev.team} · ${dev.storyPoints} SP · ${dev.prs.length} PRs`;
+
+      document.getElementById('breakdownEmpty').style.display = 'none';
+      const body = document.getElementById('breakdownBody');
+      body.style.display = 'block';
+
+      let html = '';
+
+      // Stats summary
+      html += `<div class="breakdown-section">
+        <div class="breakdown-section-title">Sprint Summary</div>
+        <div class="breakdown-stat-row">
+          <span class="breakdown-stat-label">Story Points (filtered)</span>
+          <span class="breakdown-stat-val">${dev.spFiltered} / ${dev.storyPoints}</span>
+        </div>
+        <div class="breakdown-stat-row">
+          <span class="breakdown-stat-label">AST Logic Changes</span>
+          <span class="breakdown-stat-val">${dev.astChanges}</span>
+        </div>
+        <div class="breakdown-stat-row">
+          <span class="breakdown-stat-label">Defect Rate</span>
+          <span class="breakdown-stat-val">${dev.defectRate.toFixed(2)}</span>
+        </div>
+        <div class="breakdown-stat-row">
+          <span class="breakdown-stat-label">PRs Reviewed</span>
+          <span class="breakdown-stat-val">${dev.prsReviewed}</span>
+        </div>
+      </div>`;
+
+      // PRs
+      html += `<div class="breakdown-section">
+        <div class="breakdown-section-title">PRs This Sprint</div>
+        <div class="pr-list">`;
+      dev.prs.forEach(pr => {
+        html += `<div class="pr-item">
+          <span class="pr-name">${pr.name}</span>
+          <span class="pr-ast">${pr.ast} AST</span>
+          ${pr.boilerplate ? '<span class="pr-boilerplate">boilerplate</span>' : ''}
+        </div>`;
+      });
+      html += `</div></div>`;
+
+      // On-call incidents
+      if (dev.onCall || dev.incidents.length > 0) {
+        html += `<div class="breakdown-section">
+          <div class="breakdown-section-title">On-Call Context</div>`;
+        if (dev.onCall) {
+          html += `<div style="margin-bottom:8px;">
+            <span class="oncall-badge">⚡ On-call this sprint</span>
+            <div style="font-size:0.71rem; color:var(--text-tertiary); margin-top:6px;">
+              Context — not performance. On-call weeks are excluded from comparative scoring.
+            </div>
+          </div>`;
+        }
+        dev.incidents.forEach(inc => {
+          html += `<div class="incident-item">
+            <span class="incident-id">${inc.id}</span>
+            <span>${inc.desc}</span>
+          </div>`;
+        });
+        html += `</div>`;
+      }
+
+      // Squash groups
+      if (dev.squashes.length > 0) {
+        html += `<div class="breakdown-section">
+          <div class="breakdown-section-title">Squashed Commit Groups</div>`;
+        dev.squashes.forEach(sq => {
+          html += `<div class="squash-group">
+            <div class="squash-title">${sq.title}</div>
+            <div class="squash-count">${sq.count} original commits</div>
+          </div>`;
+        });
+        html += `</div>`;
+      }
+
+      body.innerHTML = html;
+
+      // Update scatter chart highlight
+      updateScatterHighlight();
+
+      // Update table selection
+      document.querySelectorAll('#qualityTableBody tr').forEach((tr, i) => {
+        tr.classList.toggle('selected', parseInt(tr.dataset.devIndex) === idx);
+      });
+    }
+
+    function updateScatterHighlight() {
+      if (!scatterChart) return;
+      const ds = scatterChart.data.datasets[0];
+      ds.backgroundColor = ds.data.map((_, i) =>
+        i === selectedDevIndex ? 'rgba(0, 201, 167, 0.85)' : 'rgba(0, 201, 167, 0.35)'
+      );
+      ds.borderColor = ds.data.map((_, i) =>
+        i === selectedDevIndex ? '#00C9A7' : 'rgba(0, 201, 167, 0.55)'
+      );
+      ds.borderWidth = ds.data.map((_, i) => i === selectedDevIndex ? 3 : 1.5);
+      scatterChart.update('none');
+    }
+
+    // ── Quality Leaderboard ───────────────────────────────
+
+    let qlSortKey = 'sonarScore';
+    let qlSortAsc = false;
+
+    function getDefectClass(rate) {
+      if (rate <= 0.06) return 'defect-rate-low';
+      if (rate <= 0.14) return 'defect-rate-med';
+      return 'defect-rate-high';
+    }
+
+    function renderQualityTable() {
+      const sorted = DEVELOPERS.map((d, i) => ({ ...d, origIndex: i }))
+        .sort((a, b) => {
+          let va = a[qlSortKey], vb = b[qlSortKey];
+          if (qlSortKey === 'uuid') { va = va.toLowerCase(); vb = vb.toLowerCase(); }
+          if (qlSortKey === 'defectRate') { va = a.defectRateVal; vb = b.defectRateVal; }
+          if (va < vb) return qlSortAsc ? -1 : 1;
+          if (va > vb) return qlSortAsc ? 1 : -1;
+          return 0;
+        });
+
+      const tbody = document.getElementById('qualityTableBody');
+      tbody.innerHTML = sorted.map((d, rank) => {
+        const r = rank + 1;
+        const cxClass = d.complexityDelta < 0 ? 'delta-negative' : 'delta-positive';
+        const cxArrow = d.complexityDelta < 0 ? '↓' : '↑';
+        const cxAbs = Math.abs(d.complexityDelta);
+
+        const cvClass = d.coverageDelta >= 0 ? 'delta-negative' : 'delta-positive';
+        const cvArrow = d.coverageDelta >= 0 ? '↑' : '↓';
+        const cvSign = d.coverageDelta >= 0 ? '+' : '';
+
+        const sonarColor = d.sonarScore >= 90 ? 'var(--teal)' :
+                           d.sonarScore >= 75 ? 'var(--amber)' : 'var(--red)';
+
+        return `<tr data-dev-index="${d.origIndex}" class="${d.origIndex === selectedDevIndex ? 'selected' : ''}" onclick="selectDeveloper(${d.origIndex})">
+          <td class="rank-cell ${r <= 3 ? 'top-3' : ''}">${String(r).padStart(2, '0')}</td>
+          <td class="uuid-cell">
+            ${d.uuid}
+            ${d.onCall ? '<span class="oncall-badge" style="margin-left:8px;font-size:0.64rem;">⚡ On-call</span>' : ''}
+          </td>
+          <td class="metric-val">${d.astChanges}</td>
+          <td><span class="${cxClass}"><span class="delta-arrow">${cxArrow}</span> <span class="metric-val">${cxAbs}</span></span></td>
+          <td><span class="${cvClass}"><span class="delta-arrow">${cvArrow}</span> <span class="metric-val">${cvSign}${d.coverageDelta.toFixed(1)}%</span></span></td>
+          <td>
+            <div class="score-bar">
+              <span class="metric-val" style="color:${sonarColor}">${d.sonarScore}</span>
+              <div class="score-bar-track">
+                <div class="score-bar-fill" style="width:${d.sonarScore}%; background:${sonarColor};"></div>
+              </div>
+            </div>
+          </td>
+          <td class="metric-val ${getDefectClass(d.defectRateVal)}">${d.defectRateVal.toFixed(2)}</td>
+        </tr>`;
+      }).join('');
+
+      document.querySelectorAll('#qualityTable th').forEach(th => {
+        th.classList.toggle('sorted', th.dataset.key === qlSortKey);
+        const icon = th.querySelector('.sort-icon');
+        if (th.dataset.key === qlSortKey) {
+          icon.textContent = qlSortAsc ? '↑' : '↓';
+        } else {
+          icon.textContent = '↕';
+        }
+      });
+    }
+
+    document.getElementById('qualityTable').addEventListener('click', e => {
+      const th = e.target.closest('th');
+      if (!th || !th.dataset.key) return;
+      if (qlSortKey === th.dataset.key) {
+        qlSortAsc = !qlSortAsc;
+      } else {
+        qlSortKey = th.dataset.key;
+        qlSortAsc = th.dataset.key === 'uuid';
+      }
+      renderQualityTable();
+    });
+
+    // ── Sidebar Toggle ────────────────────────────────────
+
+    const sidebar = document.getElementById('sidebar');
+    const overlay = document.getElementById('sidebarOverlay');
+    const toggle = document.getElementById('sidebarToggle');
+
+    toggle.addEventListener('click', () => {
+      sidebar.classList.toggle('open');
+      overlay.classList.toggle('open');
+    });
+
+    overlay.addEventListener('click', () => {
+      sidebar.classList.remove('open');
+      overlay.classList.remove('open');
+    });
+
+    // ── Init ──────────────────────────────────────────────
+
+    renderScatterPlot();
+    renderQualityTable();
+  </script>
+</body>
+</html>

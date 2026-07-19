@@ -1,0 +1,60 @@
+version: '3.8'
+
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: engineerpulse-rabbitmq
+    ports:
+      - "5672:5672"   # AMQP protocol port
+      - "15672:15672" # Management UI port
+    environment:
+      RABBITMQ_DEFAULT_USER: pulse_user
+      RABBITMQ_DEFAULT_PASS: pulse_pass
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    restart: unless-stopped
+
+  mongodb:
+    image: mongo:6.0
+    container_name: engineerpulse-mongodb
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: rootpassword
+      MONGO_INITDB_DATABASE: pulse_datalake
+    volumes:
+      - mongodb_data:/data/db
+    restart: unless-stopped
+
+  ingestion-service:
+    build:
+      context: ./ingestion-service
+    container_name: engineerpulse-ingestion
+    ports:
+      - "3001:3001"
+    environment:
+      - RABBITMQ_URL=amqp://pulse_user:pulse_pass@rabbitmq:5672/
+      - MONGO_URI=mongodb://root:rootpassword@mongodb:27017/pulse_datalake?authSource=admin
+    depends_on:
+      - rabbitmq
+      - mongodb
+    restart: unless-stopped
+
+  analytics-engine:
+    build:
+      context: ./analytics-engine
+    container_name: engineerpulse-analytics
+    environment:
+      - RABBITMQ_URL=amqp://pulse_user:pulse_pass@rabbitmq:5672/
+      - MONGO_URI=mongodb://root:rootpassword@mongodb:27017/pulse_datalake?authSource=admin
+      - SONAR_URL=http://sonarqube:9000
+    depends_on:
+      - rabbitmq
+      - mongodb
+    restart: unless-stopped
+
+volumes:
+  rabbitmq_data:
+  mongodb_data:
+

@@ -1,0 +1,15 @@
+{
+  "name": "engineerpulse",
+  "version": "1.0.0",
+  "description": "EngineerPulse - Engineering Intelligence Platform",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "chart.js": "^4.5.1",
+    "express": "^4.21.0",
+    "puppeteer": "^25.2.1"
+  }
+}

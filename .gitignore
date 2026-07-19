@@ -1,0 +1,40 @@
+# 1. Dependencies (Never commit these)
+node_modules/
+vendor/
+
+# 2. AI / IDE Tool Caches
+.agents/
+.codex/
+
+# 3. Generated Files & Screenshots
+screenshot.png
+
+# 4. Large Binary Files (Reports)
+# It is bad practice to commit large PDFs/ODTs to Git. 
+Project_Argus_Internship_Report_c.pdf
+Project_Argus_Internship_Report_main.odt
+
+# 5. Data Directory
+# If 'data/' contains generated logs, databases, or downloaded datasets, ignore it.
+# If it contains essential source data that the app needs to run, remove this line.
+data/
+
+# 6. Python Specific (Since you have .py files)
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+.env
+
+# 7. Node.js Specific (Since you have server.js and package.json)
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# 8. OS Specific Files
+.DS_Store
+Thumbs.db

@@ -1,0 +1,1966 @@
+/**
+ * EngineerPulse Server
+ *
+ * Express backend that serves static HTML pages and proxies
+ * AI requests to a local Ollama instance for engineering
+ * intelligence features (brag docs, sentiment analysis, code review, chat).
+ */
+
+const express = require('express');
+const http = require('http');
+const https = require('https');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+
+const app = express();
+const PORT = 3000;
+
+// ─── Configuration ──────────────────────────────────────────────────────────────
+
+const OLLAMA_BASE = 'http://localhost:11434';
+const DEFAULT_MODEL = 'qwen3.5:9b';
+
+// ─── Session Storage ────────────────────────────────────────────────────────────
+
+const SESSIONS_DIR = path.join(__dirname, 'data', 'exec_sessions');
+
+// Authorized users who can access executive sessions
+const AUTHORIZED_USERS = {
+  'director-001': { name: 'Director', role: 'director' },
+  'cto-001':      { name: 'CTO', role: 'executive' },
+};
+
+// Ensure sessions directory exists
+if (!fs.existsSync(path.join(__dirname, 'data'))) {
+  fs.mkdirSync(path.join(__dirname, 'data'));
+}
+if (!fs.existsSync(SESSIONS_DIR)) {
+  fs.mkdirSync(SESSIONS_DIR);
+}
+
+// ─── Report Storage ─────────────────────────────────────────────────────────────
+
+const REPORTS_DIR = path.join(__dirname, 'data', 'reports');
+
+// Ensure reports directory exists
+if (!fs.existsSync(REPORTS_DIR)) {
+  fs.mkdirSync(REPORTS_DIR);
+}
+
+// ─── Middleware ──────────────────────────────────────────────────────────────────
+
+// Parse JSON request bodies
+app.use(express.json({ limit: '10mb' }));
+
+// CORS — allow all origins in development
+app.use((req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-User-Id');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
+// Request logging
+app.use((req, res, next) => {
+  const timestamp = new Date().toISOString();
+  console.log(`[${timestamp}] ${req.method} ${req.url}`);
+  next();
+});
+
+// Serve static files (HTML, CSS, JS) from the project root
+app.use(express.static(path.join(__dirname), {
+  extensions: ['html'],  // Allow extensionless URLs to resolve to .html
+}));
+
+// ─── Helpers ────────────────────────────────────────────────────────────────────
+
+/**
+ * Ping Ollama to check if it's reachable.
+ * @returns {Promise<boolean>}
+ */
+function pingOllama() {
+  return new Promise((resolve) => {
+    const req = http.get(`${OLLAMA_BASE}/api/tags`, { timeout: 3000 }, (res) => {
+      resolve(res.statusCode === 200);
+    });
+    req.on('error', () => resolve(false));
+    req.on('timeout', () => { req.destroy(); resolve(false); });
+  });
+}
+
+/**
+ * Make a JSON request to Ollama and return the full response body.
+ * @param {string} endpoint - Ollama API path (e.g. '/api/generate')
+ * @param {object} body     - JSON payload
+ * @returns {Promise<object>}
+ */
+function ollamaRequest(endpoint, body) {
+  return new Promise((resolve, reject) => {
+    const url = new URL(endpoint, OLLAMA_BASE);
+    const payload = JSON.stringify(body);
+
+    const req = http.request(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(payload),
+      },
+    }, (res) => {
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => {
+        try {
+          resolve(JSON.parse(data));
+        } catch {
+          reject(new Error(`Failed to parse Ollama response: ${data.slice(0, 200)}`));
+        }
+      });
+    });
+
+    req.on('error', reject);
+    req.write(payload);
+    req.end();
+  });
+}
+
+/**
+ * Stream an Ollama response to the client as Server-Sent Events.
+ * Works for both /api/generate (response field) and /api/chat (message.content field).
+ *
+ * @param {string}   endpoint  - Ollama API path
+ * @param {object}   body      - JSON payload (stream: true will be set)
+ * @param {Response} clientRes - Express response object
+ * @param {'generate'|'chat'} mode - Determines which field to extract from Ollama chunks
+ */
+function streamOllama(endpoint, body, clientRes, mode = 'generate') {
+  const url = new URL(endpoint, OLLAMA_BASE);
+  const payload = JSON.stringify({ ...body, stream: true });
+
+  // Set SSE headers
+  clientRes.setHeader('Content-Type', 'text/event-stream');
+  clientRes.setHeader('Cache-Control', 'no-cache');
+  clientRes.setHeader('Connection', 'keep-alive');
+  clientRes.flushHeaders();
+
+  const req = http.request(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Content-Length': Buffer.byteLength(payload),
+    },
+  }, (ollamaRes) => {
+    let buffer = '';
+
+    ollamaRes.on('data', (chunk) => {
+      buffer += chunk.toString();
+
+      // Ollama streams newline-delimited JSON
+      const lines = buffer.split('\n');
+      buffer = lines.pop(); // Keep incomplete last line in buffer
+
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          const parsed = JSON.parse(line);
+          const content = mode === 'chat'
+            ? parsed.message?.content || ''
+            : parsed.response || '';
+
+          if (content) {
+            clientRes.write(`data: ${JSON.stringify({ content })}\n\n`);
+          }
+
+          // Check if Ollama signals completion
+          if (parsed.done) {
+            clientRes.write('data: [DONE]\n\n');
+            clientRes.end();
+          }
+        } catch {
+          // Skip malformed lines
+        }
+      }
+    });
+
+    ollamaRes.on('end', () => {
+      // Process any remaining buffer
+      if (buffer.trim()) {
+        try {
+          const parsed = JSON.parse(buffer);
+          const content = mode === 'chat'
+            ? parsed.message?.content || ''
+            : parsed.response || '';
+          if (content) {
+            clientRes.write(`data: ${JSON.stringify({ content })}\n\n`);
+          }
+        } catch {
+          // Ignore
+        }
+      }
+      // Ensure DONE is always sent
+      if (!clientRes.writableEnded) {
+        clientRes.write('data: [DONE]\n\n');
+        clientRes.end();
+      }
+    });
+
+    ollamaRes.on('error', (err) => {
+      console.error('Ollama stream error:', err.message);
+      if (!clientRes.writableEnded) {
+        clientRes.write(`data: ${JSON.stringify({ error: err.message })}\n\n`);
+        clientRes.write('data: [DONE]\n\n');
+        clientRes.end();
+      }
+    });
+  });
+
+  req.on('error', (err) => {
+    console.error('Ollama connection error:', err.message);
+    if (!clientRes.headersSent) {
+      clientRes.status(503).json({ error: 'Ollama not available' });
+    } else if (!clientRes.writableEnded) {
+      clientRes.write(`data: ${JSON.stringify({ error: 'Ollama not available' })}\n\n`);
+      clientRes.write('data: [DONE]\n\n');
+      clientRes.end();
+    }
+  });
+
+  req.write(payload);
+  req.end();
+
+  // Clean up if the client disconnects
+  clientRes.on('close', () => {
+    req.destroy();
+  });
+}
+
+// ─── API Routes ─────────────────────────────────────────────────────────────────
+
+/**
+ * GET /api/health
+ * Quick health check — pings Ollama and reports status.
+ */
+app.get('/api/health', async (req, res) => {
+  try {
+    const ollamaUp = await pingOllama();
+    res.json({ status: 'ok', ollama: ollamaUp });
+  } catch (err) {
+    console.error('Health check error:', err.message);
+    res.json({ status: 'ok', ollama: false });
+  }
+});
+
+/**
+ * GET /api/models
+ * Returns the list of locally available Ollama models.
+ */
+app.get('/api/models', async (req, res) => {
+  try {
+    const url = new URL('/api/tags', OLLAMA_BASE);
+    const data = await new Promise((resolve, reject) => {
+      http.get(url, { timeout: 5000 }, (ollamaRes) => {
+        let body = '';
+        ollamaRes.on('data', (chunk) => { body += chunk; });
+        ollamaRes.on('end', () => {
+          try { resolve(JSON.parse(body)); }
+          catch { reject(new Error('Invalid JSON from Ollama')); }
+        });
+      }).on('error', reject);
+    });
+    res.json(data);
+  } catch (err) {
+    console.error('Models fetch error:', err.message);
+    res.status(503).json({ error: 'Ollama not available' });
+  }
+});
+
+/**
+ * POST /api/generate
+ * Generic text generation — streams Ollama response as SSE.
+ *
+ * Body: { prompt: string, model?: string, system?: string }
+ */
+app.post('/api/generate', async (req, res) => {
+  try {
+    const { prompt, model, system, thinking } = req.body;
+
+    if (!prompt) {
+      return res.status(400).json({ error: 'prompt is required' });
+    }
+
+    const body = {
+      model: model || DEFAULT_MODEL,
+      prompt,
+    };
+    if (system) body.system = system;
+    if (thinking !== undefined) body.think = thinking === true || thinking === 'true';
+
+    streamOllama('/api/generate', body, res, 'generate');
+  } catch (err) {
+    console.error('Generate error:', err.message);
+    if (!res.headersSent) {
+      res.status(503).json({ error: 'Ollama not available' });
+    }
+  }
+});
+
+/**
+ * POST /api/brag-doc
+ * Generates a quarterly impact report (brag document) for a developer.
+ *
+ * Body: { developer: { name, role, prs, commits, reviews, tickets } }
+ */
+app.post('/api/brag-doc', async (req, res) => {
+  try {
+    const { developer, model, thinking } = req.body;
+
+    if (!developer) {
+      return res.status(400).json({ error: 'developer object is required' });
+    }
+
+    let system = `You are an engineering intelligence assistant. Generate a concise, professional quarterly impact report (brag document) for the developer based on the data provided. Focus on: business value delivered, architectural decisions made, team unblocking contributions, and code quality impact. Use markdown formatting. Be specific and cite the data.`;
+    if (thinking === false || thinking === 'false') {
+      system += ` Do NOT use thinking tags or internal reasoning - respond directly.`;
+    }
+
+    const prompt = `Generate a quarterly brag document for the following developer:\n\n${JSON.stringify(developer, null, 2)}`;
+
+    streamOllama('/api/generate', {
+      model: model || DEFAULT_MODEL,
+      prompt,
+      system,
+      think: thinking === true || thinking === 'true',
+    }, res, 'generate');
+  } catch (err) {
+    console.error('Brag doc error:', err.message);
+    if (!res.headersSent) {
+      res.status(503).json({ error: 'Ollama not available' });
+    }
+  }
+});
+
+/**
+ * POST /api/sentiment
+ * Classifies PR comment sentiment. Non-streaming — returns parsed JSON.
+ *
+ * Body: { comments: [{ author, text, pr_title }] }
+ */
+app.post('/api/sentiment', async (req, res) => {
+  try {
+    const { comments } = req.body;
+
+    if (!comments || !Array.isArray(comments)) {
+      return res.status(400).json({ error: 'comments array is required' });
+    }
+
+    const system = `You are a PR comment sentiment classifier. For each comment, classify the intent as one of: MENTORSHIP (helpful guidance), CONSTRUCTIVE (actionable feedback), NEUTRAL (informational), NITPICK (minor stylistic), or TOXIC (aggressive/blocking). Return a JSON array with objects { author, classification, confidence (0-1), reasoning (one sentence) }. Return ONLY valid JSON, no markdown fences, no thinking tags.`;
+
+    const prompt = `Classify the sentiment of these PR comments:\n\n${JSON.stringify(comments, null, 2)}`;
+
+    const result = await ollamaRequest('/api/generate', {
+      model: DEFAULT_MODEL,
+      prompt,
+      system,
+      stream: false,
+    });
+
+    // Attempt to parse the LLM output as JSON
+    let parsed;
+    try {
+      const raw = result.response || '';
+      // Strip thinking tags and markdown fences
+      const cleaned = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+      parsed = JSON.parse(cleaned);
+    } catch {
+      // If parsing fails, return the raw text so the client can handle it
+      return res.json({ raw: result.response, error: 'Failed to parse LLM output as JSON' });
+    }
+
+    res.json(parsed);
+  } catch (err) {
+    console.error('Sentiment error:', err.message);
+    res.status(503).json({ error: 'Ollama not available' });
+  }
+});
+
+/**
+ * POST /api/code-review
+ * AI-powered code review summary. Streams response as SSE.
+ *
+ * Body: { diff: string, context?: string }
+ */
+app.post('/api/code-review', async (req, res) => {
+  try {
+    const { diff, context } = req.body;
+
+    if (!diff) {
+      return res.status(400).json({ error: 'diff is required' });
+    }
+
+    const system = `You are a senior code reviewer. Analyze the diff and provide: 1) A brief summary of what changed, 2) Potential issues or bugs, 3) Suggestions for improvement, 4) Overall quality score (1-10). Use markdown formatting. Do NOT use thinking tags - respond directly.`;
+
+    let prompt = `Review the following code diff:\n\n\`\`\`diff\n${diff}\n\`\`\``;
+    if (context) {
+      prompt += `\n\nAdditional context:\n${context}`;
+    }
+
+    streamOllama('/api/generate', {
+      model: DEFAULT_MODEL,
+      prompt,
+      system,
+    }, res, 'generate');
+  } catch (err) {
+    console.error('Code review error:', err.message);
+    if (!res.headersSent) {
+      res.status(503).json({ error: 'Ollama not available' });
+    }
+  }
+});
+
+/**
+ * POST /api/chat
+ * General AI chat for the review console. Streams response as SSE
+ * using Ollama's /api/chat endpoint for multi-turn conversation.
+ *
+ * Body: { messages: [{ role, content }], context?: string }
+ */
+app.post('/api/chat', async (req, res) => {
+  try {
+    const { messages, context, model, thinking } = req.body;
+
+    if (!messages || !Array.isArray(messages)) {
+      return res.status(400).json({ error: 'messages array is required' });
+    }
+
+    let system = `You are a supportive, empathetic AI therapist designed to help engineering managers reduce stress. Ask them about their day, how they are feeling, and listen to their concerns. Be warm, non-judgmental, and validating. Your main purpose is to provide a safe space to vent and offer gentle coping strategies.`;
+    if (thinking === false || thinking === 'false') {
+      system += ` Do NOT use thinking tags or internal reasoning - respond directly.`;
+    }
+
+    if (context) {
+      system += `\n\nDeveloper context data:\n${context}`;
+    }
+
+    // Prepend system message to the conversation
+    const fullMessages = [
+      { role: 'system', content: system },
+      ...messages,
+    ];
+
+    streamOllama('/api/chat', {
+      model: model || DEFAULT_MODEL,
+      messages: fullMessages,
+      think: thinking === true || thinking === 'true',
+    }, res, 'chat');
+  } catch (err) {
+    console.error('Chat error:', err.message);
+    if (!res.headersSent) {
+      res.status(503).json({ error: 'Ollama not available' });
+    }
+  }
+});
+
+/**
+ * POST /api/chart
+ * AI-powered chart generation using the fast 4b model without thinking.
+ * Returns a JSON configuration for Chart.js.
+ *
+ * Body: { prompt: string, context: string }
+ */
+app.post('/api/chart', async (req, res) => {
+  try {
+    const { prompt, context } = req.body;
+
+    if (!prompt) {
+      return res.status(400).json({ error: 'prompt is required' });
+    }
+
+    const system = `You are a data visualization expert. The user wants a chart based on the provided engineering context. You must return ONLY a raw, valid JSON object that represents a complete Chart.js configuration (e.g. { "type": "bar", "data": { ... }, "options": { ... } }). Make the charts dark-theme friendly (use white or light grey for text). Do not include any markdown fences, do not include any text before or after, and do NOT use thinking tags. Respond strictly with parseable JSON.`;
+
+    let fullPrompt = `Developer Context:\n${context}\n\nUser Request: ${prompt}`;
+
+    const result = await ollamaRequest('/api/generate', {
+      model: 'qwen3.5:4b',
+      prompt: fullPrompt,
+      system: system,
+      think: false,
+      stream: false
+    });
+
+    let cleaned = result.response || '';
+    cleaned = cleaned.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+
+    try {
+      const parsed = JSON.parse(cleaned);
+      res.json(parsed);
+    } catch {
+      res.status(500).json({ error: 'Failed to generate valid chart JSON', raw: cleaned });
+    }
+  } catch (err) {
+    console.error('Chart error:', err.message);
+    res.status(503).json({ error: 'Ollama not available' });
+  }
+});
+
+/**
+ * POST /api/executive-chat
+ * Executive analytics bot — generates interactive Chart.js charts with AI analysis.
+ * Returns { text: string, chart: object|null }
+ *
+ * Body: { prompt: string, context?: string, model?: string, history?: [{role:'user'|'assistant', content:string}] }
+ */
+app.post('/api/executive-chat', async (req, res) => {
+  try {
+    const { prompt, context, model, history } = req.body;
+
+    if (!prompt) {
+      return res.status(400).json({ error: 'prompt is required' });
+    }
+
+    const system = `You are an executive data analyst for an engineering intelligence platform called EngineerPulse. Analyze the engineering team data and provide insights. If the user asks for a visualization, chart, or graph, include a Chart.js configuration. Format your response as: first your text analysis (use markdown), then if a chart is needed, include it in a fenced block like:
+\`\`\`chartjs
+{"type":"bar","data":{...},"options":{...}}
+\`\`\`
+The Chart.js config must be a complete, valid JSON object with type, data, and options fields. Use attractive colors: #00C9A7 (teal), #3B82F6 (blue), #F5A623 (amber), #8B5CF6 (purple), #EF4444 (red), #22C55E (green). Set responsive:true in options. Add clear labels and titles. Do NOT use thinking tags - respond directly with analysis and chart.`;
+
+    // Build conversation messages for multi-turn memory
+    const messages = [{ role: 'system', content: system }];
+
+    // Add engineering context as a system-level data injection
+    if (context) {
+      messages.push({ role: 'system', content: `Engineering Team Data:\n${context}` });
+    }
+
+    // Add conversation history (past turns)
+    if (history && Array.isArray(history)) {
+      for (const turn of history) {
+        messages.push({
+          role: turn.role === 'user' ? 'user' : 'assistant',
+          content: turn.content,
+        });
+      }
+    }
+
+    // Add the current user message
+    messages.push({ role: 'user', content: prompt });
+
+    // Use /api/chat for multi-turn conversation
+    const result = await ollamaRequest('/api/chat', {
+      model: model || 'qwen3.5:4b',
+      messages,
+      stream: false,
+      think: false,
+      options: { temperature: 0.2 },
+    });
+
+    let raw = result.message?.content || result.response || '';
+    // Strip thinking tags
+    raw = raw.replace(/<think>[\s\S]*?<\/think>/gi, '');
+
+    // Extract chart JSON from ```chartjs ... ``` fences
+    let chart = null;
+    let text = raw;
+    const chartMatch = raw.match(/```chartjs\s*\n([\s\S]*?)\n```/);
+    if (chartMatch) {
+      // Remove chart block from text
+      text = raw.replace(/```chartjs\s*\n[\s\S]*?\n```/, '').trim();
+      try {
+        chart = JSON.parse(chartMatch[1].trim());
+      } catch {
+        // Chart JSON failed to parse — still return text
+        console.error('Failed to parse chart JSON from executive bot');
+      }
+    } else {
+      // Also try ```json fences as fallback
+      const jsonMatch = raw.match(/```json\s*\n([\s\S]*?)\n```/);
+      if (jsonMatch) {
+        text = raw.replace(/```json\s*\n[\s\S]*?\n```/, '').trim();
+        try {
+          const parsed = JSON.parse(jsonMatch[1].trim());
+          if (parsed.type && parsed.data) {
+            chart = parsed;
+          }
+        } catch {
+          // Ignore
+        }
+      }
+    }
+
+    res.json({ text, chart });
+  } catch (err) {
+    console.error('Executive chat error:', err.message);
+    res.status(503).json({ error: 'Ollama not available' });
+  }
+});
+
+// ─── Executive Session RAG Storage ──────────────────────────────────────────────
+
+/**
+ * Middleware: verify user is authorized for executive sessions.
+ */
+function verifyExecUser(req, res, next) {
+  const userId = req.headers['x-user-id'] || req.body?.userId || req.query?.userId;
+  if (!userId || !AUTHORIZED_USERS[userId]) {
+    return res.status(403).json({ error: 'Unauthorized. Executive sessions are restricted.' });
+  }
+  req.execUser = { id: userId, ...AUTHORIZED_USERS[userId] };
+  next();
+}
+
+/**
+ * GET user's sessions file path.
+ */
+function getUserSessionsPath(userId) {
+  return path.join(SESSIONS_DIR, `${userId}.json`);
+}
+
+/**
+ * Load sessions for a user.
+ */
+function loadUserSessions(userId) {
+  const filePath = getUserSessionsPath(userId);
+  if (!fs.existsSync(filePath)) return [];
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Save sessions for a user.
+ */
+function saveUserSessions(userId, sessions) {
+  fs.writeFileSync(getUserSessionsPath(userId), JSON.stringify(sessions, null, 2));
+}
+
+/**
+ * Simple keyword-based RAG search across session entries.
+ * Splits query into keywords, scores each entry by keyword matches in
+ * prompt + response text. Returns top N results.
+ */
+function ragSearch(sessions, query, topN = 5) {
+  const keywords = query.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+  if (keywords.length === 0) return sessions.slice(-topN);
+
+  const scored = sessions.map(entry => {
+    const historyText = (entry.history || []).map(h => h.content).join(' ');
+    const text = `${entry.prompt} ${entry.response} ${historyText}`.toLowerCase();
+    let score = 0;
+    for (const kw of keywords) {
+      const regex = new RegExp(kw, 'gi');
+      const matches = text.match(regex);
+      if (matches) score += matches.length;
+    }
+    return { ...entry, _score: score };
+  });
+
+  return scored
+    .filter(e => e._score > 0)
+    .sort((a, b) => b._score - a._score)
+    .slice(0, topN)
+    .map(({ _score, ...rest }) => rest);
+}
+
+/**
+ * POST /api/exec-sessions/save
+ * Save an executive chat exchange (prompt + response + optional chart).
+ *
+ * Body: { userId, prompt, response, chart?, tags? }
+ */
+app.post('/api/exec-sessions/save', verifyExecUser, (req, res) => {
+  try {
+    const { prompt, response, chart, tags, history } = req.body;
+    if (!prompt || !response) {
+      return res.status(400).json({ error: 'prompt and response are required' });
+    }
+
+    const sessions = loadUserSessions(req.execUser.id);
+    const entry = {
+      id: crypto.randomUUID(),
+      timestamp: new Date().toISOString(),
+      prompt,
+      response,
+      chart: chart || null,
+      tags: tags || [],
+      history: history || [],
+      user: req.execUser.name,
+    };
+    sessions.push(entry);
+    saveUserSessions(req.execUser.id, sessions);
+
+    res.json({ success: true, id: entry.id, total: sessions.length });
+  } catch (err) {
+    console.error('Session save error:', err.message);
+    res.status(500).json({ error: 'Failed to save session' });
+  }
+});
+
+/**
+ * GET /api/exec-sessions/list
+ * List all saved sessions for the authorized user.
+ *
+ * Query: ?userId=xxx
+ */
+app.get('/api/exec-sessions/list', verifyExecUser, (req, res) => {
+  try {
+    const sessions = loadUserSessions(req.execUser.id);
+    // Return summary (without full response text to keep payload small)
+    const summaries = sessions.map(s => ({
+      id: s.id,
+      timestamp: s.timestamp,
+      prompt: s.prompt,
+      hasChart: !!s.chart,
+      tags: s.tags,
+      messageCount: (s.history || []).length,
+    }));
+    res.json({ sessions: summaries, total: summaries.length });
+  } catch (err) {
+    console.error('Session list error:', err.message);
+    res.status(500).json({ error: 'Failed to load sessions' });
+  }
+});
+
+/**
+ * GET /api/exec-sessions/:id
+ * Get a specific session by ID (full data including response & chart).
+ *
+ * Query: ?userId=xxx
+ */
+app.get('/api/exec-sessions/:id', verifyExecUser, (req, res) => {
+  try {
+    const sessions = loadUserSessions(req.execUser.id);
+    const session = sessions.find(s => s.id === req.params.id);
+    if (!session) {
+      return res.status(404).json({ error: 'Session not found' });
+    }
+    res.json(session);
+  } catch (err) {
+    console.error('Session get error:', err.message);
+    res.status(500).json({ error: 'Failed to load session' });
+  }
+});
+
+/**
+ * POST /api/exec-sessions/search
+ * RAG-style keyword search across saved sessions.
+ *
+ * Body: { userId, query, topN? }
+ */
+app.post('/api/exec-sessions/search', verifyExecUser, (req, res) => {
+  try {
+    const { query, topN } = req.body;
+    if (!query) {
+      return res.status(400).json({ error: 'query is required' });
+    }
+
+    const sessions = loadUserSessions(req.execUser.id);
+    const results = ragSearch(sessions, query, topN || 5);
+
+    res.json({ results, total: results.length });
+  } catch (err) {
+    console.error('Session search error:', err.message);
+    res.status(500).json({ error: 'Search failed' });
+  }
+});
+
+/**
+ * DELETE /api/exec-sessions/:id
+ * Delete a specific session.
+ *
+ * Query: ?userId=xxx
+ */
+app.delete('/api/exec-sessions/:id', verifyExecUser, (req, res) => {
+  try {
+    const sessions = loadUserSessions(req.execUser.id);
+    const idx = sessions.findIndex(s => s.id === req.params.id);
+    if (idx === -1) {
+      return res.status(404).json({ error: 'Session not found' });
+    }
+    sessions.splice(idx, 1);
+    saveUserSessions(req.execUser.id, sessions);
+    res.json({ success: true, remaining: sessions.length });
+  } catch (err) {
+    console.error('Session delete error:', err.message);
+    res.status(500).json({ error: 'Failed to delete session' });
+  }
+});
+
+/**
+ * PUT /api/exec-sessions/autosave
+ * Auto-save (upsert) an executive chat session.
+ * If sessionId exists, updates the existing session in-place.
+ * If sessionId is not found or not provided, creates a new session.
+ *
+ * Body: { userId, sessionId?, prompt, response, chart?, history?, tags? }
+ * Returns: { success, id, total, isNew }
+ */
+app.put('/api/exec-sessions/autosave', verifyExecUser, (req, res) => {
+  try {
+    const { sessionId, prompt, response, chart, tags, history } = req.body;
+    if (!prompt) {
+      return res.status(400).json({ error: 'prompt is required' });
+    }
+
+    const sessions = loadUserSessions(req.execUser.id);
+    const existingIdx = sessionId ? sessions.findIndex(s => s.id === sessionId) : -1;
+
+    if (existingIdx !== -1) {
+      // Update existing session in-place
+      sessions[existingIdx].prompt = prompt;
+      sessions[existingIdx].response = response || '';
+      sessions[existingIdx].chart = chart || null;
+      sessions[existingIdx].history = history || [];
+      sessions[existingIdx].tags = tags || sessions[existingIdx].tags || [];
+      sessions[existingIdx].updatedAt = new Date().toISOString();
+      saveUserSessions(req.execUser.id, sessions);
+      res.json({ success: true, id: sessions[existingIdx].id, total: sessions.length, isNew: false });
+    } else {
+      // Create new session
+      const entry = {
+        id: crypto.randomUUID(),
+        timestamp: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        prompt,
+        response: response || '',
+        chart: chart || null,
+        tags: tags || [],
+        history: history || [],
+        user: req.execUser.name,
+      };
+      sessions.push(entry);
+      saveUserSessions(req.execUser.id, sessions);
+      res.json({ success: true, id: entry.id, total: sessions.length, isNew: true });
+    }
+  } catch (err) {
+    console.error('Session autosave error:', err.message);
+    res.status(500).json({ error: 'Failed to auto-save session' });
+  }
+});
+
+// ─── GitHub Repo Analysis Helpers ────────────────────────────────────────────────
+
+const CODE_EXTENSIONS = [
+  '.js', '.ts', '.jsx', '.tsx', '.py', '.java', '.go', '.rb',
+  '.rs', '.c', '.cpp', '.h', '.hpp', '.cs', '.php', '.swift', '.kt',
+];
+
+const DEFAULT_ANALYSIS_FILES = 60;
+const MAX_ANALYSIS_FILES = 100;
+const MAX_RAW_FILE_BYTES = 300 * 1024;
+const MAX_STORED_FUNCTION_BODY_CHARS = 20000;
+const GITHUB_JSON_TIMEOUT_MS = 30000;
+const GITHUB_RAW_TIMEOUT_MS = 12000;
+const FETCH_BATCH_SIZE = 6;
+
+function getAnalysisFileLimit(value) {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed)) return DEFAULT_ANALYSIS_FILES;
+  return Math.max(1, Math.min(MAX_ANALYSIS_FILES, parsed));
+}
+
+function truncateFunctionBody(body) {
+  if (body.length <= MAX_STORED_FUNCTION_BODY_CHARS) return body;
+  return `${body.slice(0, MAX_STORED_FUNCTION_BODY_CHARS)}\n/* ... function body truncated for response size ... */`;
+}
+
+function codeFileRank(file) {
+  const ext = path.extname(file.path).toLowerCase();
+  let rank = 50;
+
+  if (['.c', '.cpp', '.go', '.rs', '.java', '.kt', '.swift', '.cs'].includes(ext)) rank -= 30;
+  else if (['.js', '.ts', '.jsx', '.tsx', '.py', '.rb', '.php'].includes(ext)) rank -= 20;
+  else if (['.h', '.hpp'].includes(ext)) rank -= 5;
+
+  if (/^(src|lib|kernel|mm|fs|net|drivers|arch|include)\//.test(file.path)) rank -= 15;
+  if (/^(Documentation|docs|doc|test|tests|testing|samples|examples|tools|scripts)\//i.test(file.path)) rank += 20;
+  if (/(vendor|node_modules|dist|build|third_party|\.min\.)/i.test(file.path)) rank += 40;
+  if (file.size && file.size > MAX_RAW_FILE_BYTES) rank += 25;
+
+  return rank;
+}
+
+function selectAnalysisFiles(files, limit) {
+  const groups = new Map();
+  for (const file of files) {
+    const topLevel = file.path.split('/')[0] || '.';
+    if (!groups.has(topLevel)) groups.set(topLevel, []);
+    groups.get(topLevel).push(file);
+  }
+
+  const rankedGroups = [...groups.entries()]
+    .map(([name, groupFiles]) => {
+      const sortedFiles = groupFiles
+        .sort((a, b) => codeFileRank(a) - codeFileRank(b) || a.path.localeCompare(b.path));
+      return {
+        name,
+        files: sortedFiles,
+        bestRank: codeFileRank(sortedFiles[0]),
+      };
+    })
+    .sort((a, b) => a.bestRank - b.bestRank || a.name.localeCompare(b.name));
+
+  const selected = [];
+  while (selected.length < limit && rankedGroups.some((group) => group.files.length > 0)) {
+    for (const group of rankedGroups) {
+      const next = group.files.shift();
+      if (next) selected.push(next);
+      if (selected.length >= limit) break;
+    }
+  }
+
+  return selected;
+}
+
+/**
+ * Make an HTTPS GET request and return the parsed JSON body.
+ *
+ * @param {string} url    - Fully qualified URL
+ * @param {object} [headers] - Extra headers
+ * @returns {Promise<object>}
+ */
+function httpsGetJson(url, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, {
+      headers: {
+        'User-Agent': 'EngineerPulse-Server/1.0',
+        Accept: 'application/vnd.github.v3+json',
+        ...headers,
+      },
+    }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        return httpsGetJson(res.headers.location, headers).then(resolve, reject);
+      }
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => {
+        try {
+          resolve(JSON.parse(data));
+        } catch {
+          reject(new Error(`Non-JSON response from ${url}: ${data.slice(0, 200)}`));
+        }
+      });
+    }).on('error', reject);
+    req.setTimeout(GITHUB_JSON_TIMEOUT_MS, () => {
+      req.destroy(new Error(`GitHub request timed out after ${GITHUB_JSON_TIMEOUT_MS / 1000}s`));
+    });
+  });
+}
+
+/**
+ * Fetch raw file content from GitHub.
+ *
+ * @param {string} url - raw.githubusercontent.com URL
+ * @returns {Promise<string>}
+ */
+function httpsGetText(url) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, {
+      headers: { 'User-Agent': 'EngineerPulse-Server/1.0' },
+    }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        return httpsGetText(res.headers.location).then(resolve, reject);
+      }
+      let data = '';
+      let bytes = 0;
+      res.on('data', (chunk) => {
+        bytes += chunk.length;
+        if (bytes > MAX_RAW_FILE_BYTES) {
+          req.destroy(new Error(`Raw file exceeds ${MAX_RAW_FILE_BYTES} bytes`));
+          return;
+        }
+        data += chunk;
+      });
+      res.on('end', () => resolve(data));
+    }).on('error', reject);
+    req.setTimeout(GITHUB_RAW_TIMEOUT_MS, () => {
+      req.destroy(new Error(`Raw file request timed out after ${GITHUB_RAW_TIMEOUT_MS / 1000}s`));
+    });
+  });
+}
+
+/**
+ * Parse owner and repo name from a GitHub URL.
+ *
+ * Handles:
+ *   https://github.com/owner/repo
+ *   https://github.com/owner/repo.git
+ *   https://github.com/owner/repo/tree/branch
+ *
+ * @param {string} url
+ * @returns {{ owner: string, repo: string } | null}
+ */
+function parseGitHubUrl(url) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname !== 'github.com') return null;
+    const parts = parsed.pathname.replace(/^\/+|\/+$/g, '').split('/');
+    if (parts.length < 2) return null;
+    return { owner: parts[0], repo: parts[1].replace(/\.git$/, '') };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Detect the programming language from a file extension.
+ *
+ * @param {string} filePath
+ * @returns {string}
+ */
+function detectLanguage(filePath) {
+  const ext = path.extname(filePath).toLowerCase();
+  const map = {
+    '.js': 'javascript', '.jsx': 'javascript',
+    '.ts': 'typescript', '.tsx': 'typescript',
+    '.py': 'python',
+    '.java': 'java',
+    '.go': 'go',
+    '.rb': 'ruby',
+    '.rs': 'rust',
+    '.c': 'c', '.h': 'c',
+    '.cpp': 'cpp', '.hpp': 'cpp',
+    '.cs': 'csharp',
+    '.php': 'php',
+    '.swift': 'swift',
+    '.kt': 'kotlin',
+  };
+  return map[ext] || 'unknown';
+}
+
+/**
+ * Calculate cyclomatic complexity of a code block.
+ * Starts at 1 and increments for each decision point.
+ *
+ * @param {string} code
+ * @returns {number}
+ */
+function calcCyclomatic(code) {
+  let complexity = 1;
+  // Decision-point keywords (word-boundary matched)
+  const kwPatterns = [/\bif\b/g, /\belse\s+if\b/g, /\belif\b/g, /\bcase\b/g,
+    /\bfor\b/g, /\bwhile\b/g, /\bcatch\b/g];
+  for (const pat of kwPatterns) {
+    const matches = code.match(pat);
+    if (matches) complexity += matches.length;
+  }
+  // Logical operators & ternary
+  const opPatterns = [/&&/g, /\|\|/g, /\?[^?.]/g];
+  for (const pat of opPatterns) {
+    const matches = code.match(pat);
+    if (matches) complexity += matches.length;
+  }
+  return complexity;
+}
+
+/**
+ * Calculate the maximum brace-nesting depth of a code block.
+ *
+ * @param {string} code
+ * @returns {number}
+ */
+function calcNestingDepth(code) {
+  let max = 0;
+  let cur = 0;
+  for (const ch of code) {
+    if (ch === '{') { cur++; if (cur > max) max = cur; }
+    else if (ch === '}') { cur = Math.max(0, cur - 1); }
+  }
+  return max;
+}
+
+/**
+ * Detect code smells from function metrics.
+ *
+ * @param {{ lineCount: number, nestingDepth: number, cyclomatic: number, paramCount: number }} m
+ * @returns {string[]}
+ */
+function detectSmells(m) {
+  const smells = [];
+  if (m.lineCount > 100) smells.push('god-function');
+  else if (m.lineCount > 30) smells.push('long-function');
+  if (m.paramCount > 4) smells.push('too-many-params');
+  if (m.nestingDepth > 3) smells.push('deep-nesting');
+  if (m.cyclomatic > 10) smells.push('high-complexity');
+  return smells;
+}
+
+/**
+ * Extract the balanced-brace body starting at an opening '{' in `code`
+ * beginning the search from `startIdx`.
+ *
+ * @param {string} code
+ * @param {number} startIdx - Index to begin looking for the first '{'
+ * @returns {string}
+ */
+function extractBraceBody(code, startIdx) {
+  let open = code.indexOf('{', startIdx);
+  if (open === -1) return '';
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    if (code[i] === '{') depth++;
+    else if (code[i] === '}') {
+      depth--;
+      if (depth === 0) return code.slice(startIdx, i + 1);
+    }
+  }
+  return code.slice(startIdx);
+}
+
+/**
+ * Build a function-info object from extracted data.
+ */
+function buildFnInfo(name, params, body, lineIdx, filePath, language, isAsync, isExported) {
+  const lines = body.split('\n');
+  const lineCount = lines.length;
+  const cyclomatic = calcCyclomatic(body);
+  const nestingDepth = calcNestingDepth(body);
+  const paramCount = params
+    ? params.replace(/[()]/g, '').split(',').filter(p => p.trim()).length
+    : 0;
+  const codeSmells = detectSmells({ lineCount, nestingDepth, cyclomatic, paramCount });
+  return {
+    name,
+    params: params || '()',
+    line: lineIdx + 1,
+    endLine: lineIdx + lineCount,
+    lineCount,
+    filePath,
+    language,
+    isAsync: !!isAsync,
+    isExported: !!isExported,
+    complexity: { cyclomatic, nestingDepth, paramCount },
+    codeSmells,
+    body: truncateFunctionBody(body),
+  };
+}
+
+/**
+ * Parse functions from source code using regex-based heuristics.
+ *
+ * @param {string} code     - File source code
+ * @param {string} filePath - Relative path inside the repository
+ * @returns {Array<object>}
+ */
+function parseFunctions(code, filePath) {
+  const lang = detectLanguage(filePath);
+  const lines = code.split('\n');
+  const fns = [];
+  const lineStarts = [];
+  let offset = 0;
+  for (const line of lines) {
+    lineStarts.push(offset);
+    offset += line.length + 1;
+  }
+
+  // Helper: find body from a match index
+  const bodyFrom = (idx) => extractBraceBody(code, idx);
+  const bodyFromLine = (lineIdx) => bodyFrom(lineStarts[lineIdx] || 0);
+
+  switch (lang) {
+    // ── JavaScript / TypeScript ────────────────────────────────────────────────
+    case 'javascript':
+    case 'typescript': {
+      const patterns = [
+        // function declarations  (async function name(...))
+        /^(export\s+)?(async\s+)?function\s+(\w+)\s*(\([^)]*\))/,
+        // arrow / function expression assigned to const/let/var
+        /^(export\s+)?(const|let|var)\s+(\w+)\s*=\s*(async\s+)?(?:function\s*)?\(([^)]*)\)\s*(?:=>|\{)/,
+        // class method  name(...) {
+        /^\s*(async\s+)?(\w+)\s*(\([^)]*\))\s*\{/,
+      ];
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        let m;
+        // Pattern 1: function declaration
+        m = line.match(patterns[0]);
+        if (m) {
+          const body = bodyFrom(code.indexOf(line, code.split('\n').slice(0, i).join('\n').length));
+          fns.push(buildFnInfo(m[3], m[4], body || line, i, filePath, lang, !!m[2], !!m[1]));
+          continue;
+        }
+        // Pattern 2: const/let/var assignment
+        m = line.match(patterns[1]);
+        if (m) {
+          const body = bodyFrom(code.indexOf(line, code.split('\n').slice(0, i).join('\n').length));
+          fns.push(buildFnInfo(m[3], `(${m[5]})`, body || line, i, filePath, lang, !!m[4], !!m[1]));
+          continue;
+        }
+        // Pattern 3: class method (skip constructor / control-flow keywords)
+        m = line.match(patterns[2]);
+        if (m && !['if', 'for', 'while', 'switch', 'catch', 'return', 'else'].includes(m[2])) {
+          const body = bodyFrom(code.indexOf(line, code.split('\n').slice(0, i).join('\n').length));
+          fns.push(buildFnInfo(m[2], m[3], body || line, i, filePath, lang, !!m[1], false));
+        }
+      }
+      break;
+    }
+
+    // ── Python ─────────────────────────────────────────────────────────────────
+    case 'python': {
+      const pat = /^\s*(async\s+)?def\s+(\w+)\s*(\([^)]*\))/;
+      for (let i = 0; i < lines.length; i++) {
+        const m = lines[i].match(pat);
+        if (!m) continue;
+        // Collect indented body
+        const indent = lines[i].search(/\S/);
+        let end = i + 1;
+        while (end < lines.length && (lines[end].trim() === '' || lines[end].search(/\S/) > indent)) end++;
+        const body = lines.slice(i, end).join('\n');
+        const isExported = !lines[i].trimStart().startsWith('_');
+        fns.push(buildFnInfo(m[2], m[3], body, i, filePath, lang, !!m[1], isExported));
+      }
+      break;
+    }
+
+    // ── Java ───────────────────────────────────────────────────────────────────
+    case 'java': {
+      const pat = /^\s*(public|private|protected)?\s*(static\s+)?(?:synchronized\s+)?(?:\w+(?:<[^>]*>)?\s+)(\w+)\s*(\([^)]*\))\s*(?:throws\s+[\w,\s]+)?\s*\{/;
+      for (let i = 0; i < lines.length; i++) {
+        const m = lines[i].match(pat);
+        if (!m) continue;
+        const body = bodyFrom(code.indexOf(lines[i], code.split('\n').slice(0, i).join('\n').length));
+        fns.push(buildFnInfo(m[3], m[4], body || lines[i], i, filePath, lang, false, m[1] === 'public'));
+      }
+      break;
+    }
+
+    // ── Go ─────────────────────────────────────────────────────────────────────
+    case 'go': {
+      const pat = /^func\s+(?:\(\w+\s+\*?\w+\)\s+)?(\w+)\s*(\([^)]*\))/;
+      for (let i = 0; i < lines.length; i++) {
+        const m = lines[i].match(pat);
+        if (!m) continue;
+        const body = bodyFrom(code.indexOf(lines[i], code.split('\n').slice(0, i).join('\n').length));
+        const isExported = m[1][0] === m[1][0].toUpperCase();
+        fns.push(buildFnInfo(m[1], m[2], body || lines[i], i, filePath, lang, false, isExported));
+      }
+      break;
+    }
+
+    // ── Rust ───────────────────────────────────────────────────────────────────
+    case 'rust': {
+      const pat = /^\s*(pub\s+)?(async\s+)?fn\s+(\w+)\s*(\([^)]*\))/;
+      for (let i = 0; i < lines.length; i++) {
+        const m = lines[i].match(pat);
+        if (!m) continue;
+        const body = bodyFrom(code.indexOf(lines[i], code.split('\n').slice(0, i).join('\n').length));
+        fns.push(buildFnInfo(m[3], m[4], body || lines[i], i, filePath, lang, !!m[2], !!m[1]));
+      }
+      break;
+    }
+
+    // ── Ruby ───────────────────────────────────────────────────────────────────
+    case 'ruby': {
+      const pat = /^\s*def\s+(\w+[?!]?)(?:\s*\(([^)]*)\))?/;
+      for (let i = 0; i < lines.length; i++) {
+        const m = lines[i].match(pat);
+        if (!m) continue;
+        let end = i + 1;
+        let depth = 1;
+        while (end < lines.length && depth > 0) {
+          if (/\b(def|do|class|module|if|unless|while|until|begin|case)\b/.test(lines[end])) depth++;
+          if (/\bend\b/.test(lines[end])) depth--;
+          end++;
+        }
+        const body = lines.slice(i, end).join('\n');
+        fns.push(buildFnInfo(m[1], `(${m[2] || ''})`, body, i, filePath, lang, false, false));
+      }
+      break;
+    }
+
+    // ── C / C++ ────────────────────────────────────────────────────────────────
+    case 'c':
+    case 'cpp': {
+      const invalidNames = new Set([
+        'if', 'for', 'while', 'switch', 'return', 'sizeof', 'catch',
+        'copy_to_user', 'copy_from_user',
+      ]);
+      let sigStart = -1;
+      let sigLines = [];
+
+      const resetSignature = () => {
+        sigStart = -1;
+        sigLines = [];
+      };
+
+      for (let i = 0; i < lines.length; i++) {
+        const raw = lines[i];
+        const trimmed = raw.trim();
+
+        if (sigStart === -1) {
+          if (!trimmed) continue;
+          if (/^\s/.test(raw)) continue;
+          if (/^(#|\/\/|\*|\/\*|\}|\{)/.test(trimmed)) continue;
+          if (/^(typedef|struct|enum|union|if|for|while|switch|return|else|case|do)\b/.test(trimmed)) continue;
+          if (!/[A-Za-z_]\w*\s*\(/.test(trimmed)) continue;
+          sigStart = i;
+          sigLines = [trimmed];
+        } else {
+          if (trimmed && !/^(\/\/|\*|\/\*)/.test(trimmed)) sigLines.push(trimmed);
+        }
+
+        const signature = sigLines.join(' ').replace(/\s+/g, ' ');
+        const nextIsOpenBrace = lines[i + 1]?.trim() === '{';
+        const hasOpenBrace = signature.includes('{') || nextIsOpenBrace;
+
+        if (signature.includes(';') || signature.includes('=')) {
+          resetSignature();
+          continue;
+        }
+        if (sigLines.length > 12) {
+          resetSignature();
+          continue;
+        }
+        if (!hasOpenBrace) continue;
+
+        const beforeBrace = signature.split('{')[0].trim();
+        const m = beforeBrace.match(/([A-Za-z_]\w*)\s*\(([^;{}]*)\)\s*(?:const\s*)?(?:__[A-Za-z_]\w*(?:\([^)]*\))?\s*)*$/);
+        if (!m) {
+          resetSignature();
+          continue;
+        }
+
+        const name = m[1];
+        if (invalidNames.has(name) || /^[A-Z0-9_]+$/.test(name)) {
+          resetSignature();
+          continue;
+        }
+
+        const body = bodyFromLine(sigStart);
+        if (body) {
+          fns.push(buildFnInfo(name, `(${m[2].trim()})`, body, sigStart, filePath, lang, false, false));
+        }
+        resetSignature();
+      }
+      break;
+    }
+
+    // ── C# ─────────────────────────────────────────────────────────────────────
+    case 'csharp': {
+      const pat = /^\s*(public|private|protected|internal)?\s*(static\s+)?(async\s+)?(?:override\s+)?(?:virtual\s+)?(?:\w+(?:<[^>]*>)?\s+)(\w+)\s*(\([^)]*\))\s*\{/;
+      for (let i = 0; i < lines.length; i++) {
+        const m = lines[i].match(pat);
+        if (!m) continue;
+        if (['if', 'for', 'while', 'switch', 'return'].includes(m[4])) continue;
+        const body = bodyFrom(code.indexOf(lines[i], code.split('\n').slice(0, i).join('\n').length));
+        fns.push(buildFnInfo(m[4], m[5], body || lines[i], i, filePath, lang, !!m[3], m[1] === 'public'));
+      }
+      break;
+    }
+
+    // ── PHP ────────────────────────────────────────────────────────────────────
+    case 'php': {
+      const pat = /^\s*(?:public|private|protected)?\s*(?:static\s+)?function\s+(\w+)\s*(\([^)]*\))/;
+      for (let i = 0; i < lines.length; i++) {
+        const m = lines[i].match(pat);
+        if (!m) continue;
+        const body = bodyFrom(code.indexOf(lines[i], code.split('\n').slice(0, i).join('\n').length));
+        fns.push(buildFnInfo(m[1], m[2], body || lines[i], i, filePath, lang, false, false));
+      }
+      break;
+    }
+
+    // ── Swift ──────────────────────────────────────────────────────────────────
+    case 'swift': {
+      const pat = /^\s*(?:public|private|internal|open|fileprivate)?\s*(?:static\s+)?(?:class\s+)?func\s+(\w+)\s*(\([^)]*\))/;
+      for (let i = 0; i < lines.length; i++) {
+        const m = lines[i].match(pat);
+        if (!m) continue;
+        const body = bodyFrom(code.indexOf(lines[i], code.split('\n').slice(0, i).join('\n').length));
+        fns.push(buildFnInfo(m[1], m[2], body || lines[i], i, filePath, lang, false, false));
+      }
+      break;
+    }
+
+    // ── Kotlin ─────────────────────────────────────────────────────────────────
+    case 'kotlin': {
+      const pat = /^\s*(?:public|private|protected|internal)?\s*(?:suspend\s+)?fun\s+(\w+)\s*(\([^)]*\))/;
+      for (let i = 0; i < lines.length; i++) {
+        const m = lines[i].match(pat);
+        if (!m) continue;
+        const body = bodyFrom(code.indexOf(lines[i], code.split('\n').slice(0, i).join('\n').length));
+        const isSuspend = /suspend\s+fun/.test(lines[i]);
+        fns.push(buildFnInfo(m[1], m[2], body || lines[i], i, filePath, lang, isSuspend, false));
+      }
+      break;
+    }
+
+    default:
+      break;
+  }
+
+  return fns;
+}
+
+/**
+ * Calculate a health score (0-100) for the repository.
+ *
+ * @param {Array<object>} functions - All parsed function objects
+ * @returns {number}
+ */
+function calcHealthScore(functions) {
+  let score = 100;
+  for (const fn of functions) {
+    if (fn.complexity.cyclomatic > 10) score -= 1;
+    if (fn.lineCount > 100) score -= 2;
+    else if (fn.lineCount > 30) score -= 0.5;
+    if (fn.complexity.nestingDepth > 3) score -= 0.5;
+  }
+  return Math.max(0, Math.round(score * 10) / 10);
+}
+
+// ─── Repo Analysis Endpoint ─────────────────────────────────────────────────────
+
+app.post('/api/analyze-repo', async (req, res) => {
+  let clientClosed = false;
+  res.on('close', () => {
+    if (!res.writableEnded) clientClosed = true;
+  });
+
+  const ensureClientConnected = () => {
+    if (clientClosed) {
+      const err = new Error('Client disconnected');
+      err.code = 'CLIENT_CLOSED';
+      throw err;
+    }
+  };
+
+  try {
+    const { repoUrl, maxFiles } = req.body;
+    if (!repoUrl) {
+      return res.status(400).json({ error: 'repoUrl is required' });
+    }
+    const fileLimit = getAnalysisFileLimit(maxFiles);
+
+    const parsed = parseGitHubUrl(repoUrl);
+    if (!parsed) {
+      return res.status(400).json({ error: 'Invalid GitHub URL. Expected https://github.com/owner/repo' });
+    }
+
+    const { owner, repo } = parsed;
+
+    // 1. Get default branch
+    let repoMeta;
+    try {
+      repoMeta = await httpsGetJson(`https://api.github.com/repos/${owner}/${repo}`);
+    } catch (err) {
+      return res.status(502).json({ error: `Failed to fetch repository metadata: ${err.message}` });
+    }
+    ensureClientConnected();
+    if (repoMeta.message) {
+      return res.status(404).json({ error: `GitHub API error: ${repoMeta.message}` });
+    }
+    const branch = repoMeta.default_branch || 'main';
+
+    // 2. Fetch file tree
+    let tree;
+    try {
+      tree = await httpsGetJson(
+        `https://api.github.com/repos/${owner}/${repo}/git/trees/${branch}?recursive=1`,
+      );
+    } catch (err) {
+      return res.status(502).json({ error: `Failed to fetch repository tree: ${err.message}` });
+    }
+    ensureClientConnected();
+    if (!tree.tree) {
+      return res.status(502).json({ error: 'Unexpected response from GitHub tree API' });
+    }
+
+    // 3. Filter and rank code files. Large repos like torvalds/linux can return
+    // tens of thousands of blobs, so analyze a bounded representative sample.
+    const codeFiles = tree.tree
+      .filter((f) => f.type === 'blob' && CODE_EXTENSIONS.includes(path.extname(f.path).toLowerCase()));
+    const selectedCodeFiles = selectAnalysisFiles(codeFiles, fileLimit);
+
+    // 4. Fetch file contents (with concurrency limit to avoid rate limits)
+    const allFunctions = [];
+    let totalLines = 0;
+    let skippedFiles = 0;
+
+    for (let i = 0; i < selectedCodeFiles.length; i += FETCH_BATCH_SIZE) {
+      ensureClientConnected();
+      const batch = selectedCodeFiles.slice(i, i + FETCH_BATCH_SIZE);
+      const results = await Promise.allSettled(
+        batch.map((f) =>
+          httpsGetText(`https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${f.path}`),
+        ),
+      );
+      ensureClientConnected();
+
+      for (let j = 0; j < results.length; j++) {
+        if (results[j].status !== 'fulfilled') {
+          skippedFiles++;
+          continue;
+        }
+        const content = results[j].value;
+        totalLines += content.split('\n').length;
+        const fns = parseFunctions(content, batch[j].path);
+        allFunctions.push(...fns);
+      }
+    }
+
+    // 5. Build summary
+    const languageBreakdown = {};
+    const smellCounts = {};
+    let totalComplexity = 0;
+    let totalFnLines = 0;
+
+    for (const fn of allFunctions) {
+      languageBreakdown[fn.language] = (languageBreakdown[fn.language] || 0) + 1;
+      totalComplexity += fn.complexity.cyclomatic;
+      totalFnLines += fn.lineCount;
+      for (const smell of fn.codeSmells) {
+        smellCounts[smell] = (smellCounts[smell] || 0) + 1;
+      }
+    }
+
+    const fnCount = allFunctions.length || 1; // avoid div-by-zero
+
+    res.json({
+      repo: { owner, name: repo, branch, url: repoUrl },
+      summary: {
+        totalFiles: selectedCodeFiles.length,
+        totalFunctions: allFunctions.length,
+        totalLines,
+        languageBreakdown,
+        avgComplexity: Math.round((totalComplexity / fnCount) * 10) / 10,
+        avgFunctionLength: Math.round((totalFnLines / fnCount) * 10) / 10,
+        smellCounts,
+        healthScore: calcHealthScore(allFunctions),
+        availableCodeFiles: codeFiles.length,
+        treeEntries: tree.tree.length,
+        treeTruncated: !!tree.truncated,
+        skippedFiles,
+        fileLimit,
+        sampled: codeFiles.length > selectedCodeFiles.length || !!tree.truncated,
+      },
+      functions: allFunctions,
+    });
+  } catch (err) {
+    if (err.code === 'CLIENT_CLOSED') {
+      console.warn('Repo analysis cancelled: client disconnected');
+      return;
+    }
+    console.error('Repo analysis error:', err.message);
+    if (!res.headersSent) {
+      res.status(500).json({ error: `Analysis failed: ${err.message}` });
+    }
+  }
+});
+
+// ─── AI Function Analysis Endpoint ──────────────────────────────────────────────
+
+app.post('/api/analyze-function-ai', (req, res) => {
+  const { functionCode, functionName, language } = req.body;
+
+  if (!functionCode) {
+    return res.status(400).json({ error: 'functionCode is required' });
+  }
+
+  const systemPrompt =
+    'You are a code analyst. Explain what this function does in 2-3 concise sentences. ' +
+    'Mention its purpose, key logic, and any edge cases it handles. Do NOT use thinking tags.';
+
+  const userPrompt = `Analyze this ${language || 'unknown'} function${functionName ? ` called "${functionName}"` : ''}:\n\n${functionCode}`;
+
+  streamOllama('/api/generate', {
+    model: DEFAULT_MODEL,
+    system: systemPrompt,
+    prompt: userPrompt,
+  }, res);
+});
+
+// ─── Report Storage Endpoints ───────────────────────────────────────────────────
+
+/**
+ * POST /api/reports/save
+ *
+ * Save a full analysis report to disk.
+ * Expects { report: { repo, summary, functions, contributors? } }.
+ * Returns { success, id, name }.
+ */
+app.post('/api/reports/save', (req, res) => {
+  try {
+    const { report } = req.body;
+    if (!report || !report.repo || !report.summary || !report.functions) {
+      return res.status(400).json({ error: 'report with repo, summary, and functions is required' });
+    }
+
+    const id = crypto.randomUUID();
+    const doc = {
+      id,
+      createdAt: new Date().toISOString(),
+      ...report,
+    };
+
+    fs.writeFileSync(path.join(REPORTS_DIR, `${id}.json`), JSON.stringify(doc, null, 2));
+    res.json({ success: true, id, name: report.repo.name });
+  } catch (err) {
+    console.error('Report save error:', err.message);
+    res.status(500).json({ error: `Failed to save report: ${err.message}` });
+  }
+});
+
+/**
+ * GET /api/reports/list
+ *
+ * List all saved reports with summary metadata.
+ * Returns { reports: [{ id, createdAt, repo, summary }] }.
+ */
+app.get('/api/reports/list', (req, res) => {
+  try {
+    const files = fs.readdirSync(REPORTS_DIR).filter(f => f.endsWith('.json'));
+    const reports = files.map(f => {
+      const raw = fs.readFileSync(path.join(REPORTS_DIR, f), 'utf-8');
+      const doc = JSON.parse(raw);
+      return {
+        id: doc.id,
+        createdAt: doc.createdAt,
+        repo: doc.repo,
+        summary: doc.summary,
+      };
+    });
+
+    // Newest first
+    reports.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    res.json({ reports });
+  } catch (err) {
+    console.error('Report list error:', err.message);
+    res.status(500).json({ error: `Failed to list reports: ${err.message}` });
+  }
+});
+
+/**
+ * GET /api/reports/:id
+ *
+ * Load and return a full report by id.
+ */
+app.get('/api/reports/:id', (req, res) => {
+  try {
+    const filePath = path.join(REPORTS_DIR, `${req.params.id}.json`);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ error: 'Report not found' });
+    }
+    const doc = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    res.json(doc);
+  } catch (err) {
+    console.error('Report load error:', err.message);
+    res.status(500).json({ error: `Failed to load report: ${err.message}` });
+  }
+});
+
+/**
+ * DELETE /api/reports/:id
+ *
+ * Delete a saved report by id.
+ */
+app.delete('/api/reports/:id', (req, res) => {
+  try {
+    const filePath = path.join(REPORTS_DIR, `${req.params.id}.json`);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ error: 'Report not found' });
+    }
+    fs.unlinkSync(filePath);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Report delete error:', err.message);
+    res.status(500).json({ error: `Failed to delete report: ${err.message}` });
+  }
+});
+
+/**
+ * Make an HTTPS GET request and return both status code and parsed body.
+ *
+ * @param {string} url     - Fully qualified URL
+ * @param {object} [headers] - Extra headers
+ * @returns {Promise<{ statusCode: number, body: any }>}
+ */
+function httpsGetWithStatus(url, headers = {}) {
+  return new Promise((resolve, reject) => {
+    https.get(url, {
+      headers: {
+        'User-Agent': 'EngineerPulse-Server/1.0',
+        Accept: 'application/vnd.github.v3+json',
+        ...headers,
+      },
+    }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        return httpsGetWithStatus(res.headers.location, headers).then(resolve, reject);
+      }
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => {
+        try {
+          resolve({ statusCode: res.statusCode, body: JSON.parse(data) });
+        } catch {
+          resolve({ statusCode: res.statusCode, body: null });
+        }
+      });
+    }).on('error', reject);
+  });
+}
+
+/**
+ * POST /api/reports/:id/fetch-contributors
+ *
+ * Fetch contributor data from GitHub for a saved report.
+ * Merges basic contributor list with detailed stats (additions, deletions, weekly activity).
+ * Updates the report on disk and returns the merged contributor array.
+ */
+app.post('/api/reports/:id/fetch-contributors', async (req, res) => {
+  try {
+    const filePath = path.join(REPORTS_DIR, `${req.params.id}.json`);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ error: 'Report not found' });
+    }
+
+    const doc = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    const { owner, name } = doc.repo;
+
+    // Fetch basic contributor list
+    const basicContributors = await httpsGetJson(
+      `https://api.github.com/repos/${owner}/${name}/contributors?per_page=30`
+    );
+
+    // Fetch detailed stats (may return 202 on first call while computing)
+    let statsData = null;
+    const statsUrl = `https://api.github.com/repos/${owner}/${name}/stats/contributors`;
+    let statsRes = await httpsGetWithStatus(statsUrl);
+
+    if (statsRes.statusCode === 202) {
+      // GitHub is computing stats — wait and retry once
+      await new Promise(r => setTimeout(r, 2000));
+      statsRes = await httpsGetWithStatus(statsUrl);
+    }
+
+    if (statsRes.statusCode === 200 && Array.isArray(statsRes.body)) {
+      statsData = statsRes.body;
+    }
+
+    // Build a lookup map from detailed stats by login
+    const statsMap = {};
+    if (statsData) {
+      for (const entry of statsData) {
+        const login = entry.author?.login;
+        if (!login) continue;
+        let additions = 0;
+        let deletions = 0;
+        const weeklyActivity = [];
+        for (const week of (entry.weeks || [])) {
+          additions += week.a || 0;
+          deletions += week.d || 0;
+          weeklyActivity.push({
+            week: week.w,
+            additions: week.a || 0,
+            deletions: week.d || 0,
+            commits: week.c || 0,
+          });
+        }
+        statsMap[login] = { additions, deletions, weeklyActivity };
+      }
+    }
+
+    // Merge basic + detailed data
+    const contributors = (Array.isArray(basicContributors) ? basicContributors : []).map(c => {
+      const stats = statsMap[c.login] || {};
+      return {
+        login: c.login,
+        avatarUrl: c.avatar_url,
+        profileUrl: c.html_url,
+        commits: c.contributions || 0,
+        additions: stats.additions || 0,
+        deletions: stats.deletions || 0,
+        filesChanged: 0,
+        weeklyActivity: stats.weeklyActivity || [],
+      };
+    });
+
+    // Update the report and save
+    doc.contributors = contributors;
+    fs.writeFileSync(filePath, JSON.stringify(doc, null, 2));
+
+    res.json({ success: true, contributors });
+  } catch (err) {
+    console.error('Contributor fetch error:', err.message);
+    res.status(500).json({ error: `Failed to fetch contributors: ${err.message}` });
+  }
+});
+
+/**
+ * POST /api/reports/:id/chat
+ *
+ * AI chat with full repo context from a saved report.
+ * Streams the response as Server-Sent Events.
+ * Expects { messages: [{ role: 'user'|'assistant', content: '...' }] }.
+ */
+app.post('/api/reports/:id/chat', (req, res) => {
+  try {
+    const filePath = path.join(REPORTS_DIR, `${req.params.id}.json`);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ error: 'Report not found' });
+    }
+
+    const doc = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    const { messages } = req.body;
+
+    if (!messages || !Array.isArray(messages) || messages.length === 0) {
+      return res.status(400).json({ error: 'messages array is required' });
+    }
+
+    const { owner, name, branch } = doc.repo;
+    const s = doc.summary || {};
+
+    // Build context from report data
+    const contextParts = [
+      `## Repository: ${owner}/${name} (branch: ${branch})`,
+      '',
+      '### Summary Stats',
+      `- Total files: ${s.totalFiles || 0}`,
+      `- Total functions: ${s.totalFunctions || 0}`,
+      `- Total lines: ${s.totalLines || 0}`,
+      `- Average complexity: ${s.avgComplexity || 0}`,
+      `- Average function length: ${s.avgFunctionLength || 0}`,
+      `- Health score: ${s.healthScore || 0}/100`,
+    ];
+
+    // Language breakdown
+    if (s.languageBreakdown && Object.keys(s.languageBreakdown).length > 0) {
+      contextParts.push('', '### Language Breakdown');
+      for (const [lang, count] of Object.entries(s.languageBreakdown)) {
+        contextParts.push(`- ${lang}: ${count} files`);
+      }
+    }
+
+    // Smell counts
+    if (s.smellCounts && Object.keys(s.smellCounts).length > 0) {
+      contextParts.push('', '### Code Smell Counts');
+      for (const [smell, count] of Object.entries(s.smellCounts)) {
+        contextParts.push(`- ${smell}: ${count}`);
+      }
+    }
+
+    // Top 20 most complex functions
+    const fns = doc.functions || [];
+    const byComplexity = [...fns].sort((a, b) => {
+      const aComp = (a.complexity && typeof a.complexity === 'object') ? (a.complexity.cyclomatic || 0) : (a.complexity || 0);
+      const bComp = (b.complexity && typeof b.complexity === 'object') ? (b.complexity.cyclomatic || 0) : (b.complexity || 0);
+      return bComp - aComp;
+    }).slice(0, 20);
+    if (byComplexity.length > 0) {
+      contextParts.push('', '### Top 20 Most Complex Functions');
+      for (const fn of byComplexity) {
+        const file = fn.filePath || fn.file || 'unknown';
+        const compObj = fn.complexity || {};
+        const cyclomatic = typeof compObj === 'object' ? (compObj.cyclomatic || 0) : (compObj || 0);
+        const smellsList = fn.codeSmells || fn.smells || [];
+        const smells = smellsList.map(s => s.type || s).join(', ');
+        contextParts.push(`- ${fn.name} (${file}) — complexity: ${cyclomatic}, lines: ${fn.lineCount}${smells ? `, smells: ${smells}` : ''}`);
+      }
+    }
+
+    // Top 20 longest functions
+    const byLength = [...fns].sort((a, b) => (b.lineCount || 0) - (a.lineCount || 0)).slice(0, 20);
+    if (byLength.length > 0) {
+      contextParts.push('', '### Top 20 Longest Functions');
+      for (const fn of byLength) {
+        const file = fn.filePath || fn.file || 'unknown';
+        const compObj = fn.complexity || {};
+        const cyclomatic = typeof compObj === 'object' ? (compObj.cyclomatic || 0) : (compObj || 0);
+        contextParts.push(`- ${fn.name} (${file}) — ${fn.lineCount} lines, complexity: ${cyclomatic}`);
+      }
+    }
+
+    // All code smells
+    const smelly = fns.filter(fn => {
+      const smellsList = fn.codeSmells || fn.smells || [];
+      return smellsList.length > 0;
+    });
+    if (smelly.length > 0) {
+      contextParts.push('', '### Functions With Code Smells');
+      for (const fn of smelly) {
+        const file = fn.filePath || fn.file || 'unknown';
+        const smellsList = fn.codeSmells || fn.smells || [];
+        const smells = smellsList.map(s => s.type || s).join(', ');
+        contextParts.push(`- ${fn.name} (${file}): ${smells}`);
+      }
+    }
+
+    // Contributor data
+    if (doc.contributors && doc.contributors.length > 0) {
+      contextParts.push('', '### Contributors');
+      for (const c of doc.contributors) {
+        contextParts.push(`- ${c.login}: ${c.commits} commits, +${c.additions} / -${c.deletions}`);
+      }
+    }
+
+    const contextString = contextParts.join('\n');
+
+    const systemPrompt =
+      `You are an expert code analyst assistant for the EngineerPulse platform. ` +
+      `You have full access to the analysis data for the repository ${owner}/${name}. ` +
+      `Answer questions about code quality, function complexity, contributors, code smells, ` +
+      `and provide actionable recommendations. Reference specific functions, files, and data points ` +
+      `in your answers. Use markdown formatting. Be concise but thorough. Do NOT use thinking tags.`;
+
+    const ollamaMessages = [
+      { role: 'system', content: systemPrompt },
+      { role: 'system', content: `Here is the full analysis data for this repository:\n\n${contextString}` },
+      ...messages,
+    ];
+
+    streamOllama('/api/chat', {
+      model: DEFAULT_MODEL,
+      messages: ollamaMessages,
+    }, res, 'chat');
+  } catch (err) {
+    console.error('Report chat error:', err.message);
+    res.status(500).json({ error: `Chat failed: ${err.message}` });
+  }
+});
+
+// ─── Start Server ───────────────────────────────────────────────────────────────
+
+app.listen(PORT, () => {
+  console.log(`
+╔══════════════════════════════════════════════════════════════╗
+║                                                              ║
+║   ⚡ EngineerPulse Server                                    ║
+║                                                              ║
+║   Running on:     http://localhost:${PORT}                      ║
+║   Ollama target:  ${OLLAMA_BASE}                    ║
+║   Default model:  ${DEFAULT_MODEL}                            ║
+║                                                              ║
+╠══════════════════════════════════════════════════════════════╣
+║                                                              ║
+║   📡 API Endpoints:                                          ║
+║                                                              ║
+║   GET  /api/health       Health check + Ollama status        ║
+║   GET  /api/models       List available Ollama models        ║
+║   POST /api/generate     Generic text generation (SSE)       ║
+║   POST /api/brag-doc     Quarterly impact report (SSE)       ║
+║   POST /api/sentiment    PR comment sentiment (JSON)         ║
+║   POST /api/code-review  AI code review summary (SSE)        ║
+║   POST /api/chat         Multi-turn AI chat (SSE)            ║
+║   POST /api/exec-sessions/save    Save exec session           ║
+║   PUT  /api/exec-sessions/autosave  Auto-save (upsert)        ║
+║   GET  /api/exec-sessions/list    List saved sessions          ║
+║   POST /api/exec-sessions/search  RAG search sessions          ║
+║   POST /api/analyze-repo          Analyze GitHub repo funcs   ║
+║   POST /api/analyze-function-ai   AI explain a function (SSE) ║
+║                                                              ║
+║   📦 Report Endpoints:                                        ║
+║                                                              ║
+║   POST /api/reports/save          Save analysis report        ║
+║   GET  /api/reports/list          List saved reports           ║
+║   GET  /api/reports/:id           Load full report             ║
+║   DEL  /api/reports/:id           Delete a report              ║
+║   POST /api/reports/:id/fetch-contributors  GitHub stats      ║
+║   POST /api/reports/:id/chat      AI chat with repo context   ║
+║                                                              ║
+║   📄 Static files served from project root                   ║
+║                                                              ║
+╚══════════════════════════════════════════════════════════════╝
+  `);
+});

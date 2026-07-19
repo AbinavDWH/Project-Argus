@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EngineerPulse — Team Overview</title>
+  <meta name="description" content="Engineering Intelligence Platform — Team Overview with developer profiles, collaboration matrix, and health indicators.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    /* ── Reset & Base ─────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --sidebar: #0F1117;
+      --sidebar-hover: #1A1D27;
+      --sidebar-active: #242735;
+      --canvas: #FFFFFF;
+      --canvas-alt: #F7F8FA;
+      --teal: #00C9A7;
+      --teal-dim: rgba(0, 201, 167, 0.12);
+      --amber: #F5A623;
+      --amber-dim: rgba(245, 166, 35, 0.12);
+      --blue: #3B82F6;
+      --blue-dim: rgba(59, 130, 246, 0.12);
+      --purple: #8B5CF6;
+      --purple-dim: rgba(139, 92, 246, 0.12);
+      --red: #EF4444;
+      --red-dim: rgba(239, 68, 68, 0.12);
+      --text-primary: #111827;
+      --text-secondary: #6B7280;
+      --text-tertiary: #9CA3AF;
+      --border: #E5E7EB;
+      --sidebar-width: 240px;
+      --font-sans: 'Inter', -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+    }
+
+    html { font-size: 14px; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--canvas);
+      color: var(--text-primary);
+      display: flex;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Sidebar ──────────────────────────────────────── */
+    .sidebar {
+      width: var(--sidebar-width);
+      min-height: 100vh;
+      background: var(--sidebar);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 100;
+      transition: transform 0.25s ease;
+    }
+
+    .sidebar-brand {
+      padding: 24px 20px 20px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .sidebar-brand h1 {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #fff;
+    }
+
+    .sidebar-brand span {
+      display: block;
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+      margin-top: 2px;
+      font-weight: 400;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .sidebar-nav {
+      flex: 1;
+      padding: 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .sidebar-nav a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      color: rgba(255,255,255,0.55);
+      text-decoration: none;
+      font-size: 0.86rem;
+      font-weight: 500;
+      border-radius: 6px;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .sidebar-nav a:hover { background: var(--sidebar-hover); color: rgba(255,255,255,0.85); }
+    .sidebar-nav a.active { background: var(--sidebar-active); color: #fff; }
+
+    .sidebar-nav a svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      opacity: 0.6;
+    }
+
+    .sidebar-nav a.active svg { opacity: 1; }
+
+    .sidebar-section-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: rgba(255,255,255,0.25);
+      padding: 20px 12px 6px;
+      font-weight: 600;
+    }
+
+    .sidebar-footer {
+      padding: 16px 20px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      font-size: 0.71rem;
+      color: rgba(255,255,255,0.25);
+    }
+
+    .sidebar-footer .version {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+    }
+
+    /* ── Mobile sidebar toggle ────────────────────────── */
+    .sidebar-toggle {
+      display: none;
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 200;
+      background: var(--sidebar);
+      border: none;
+      color: #fff;
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sidebar-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      z-index: 90;
+    }
+
+    /* ── Main Content ─────────────────────────────────── */
+    .main {
+      margin-left: var(--sidebar-width);
+      flex: 1;
+      min-height: 100vh;
+    }
+
+    .topbar {
+      padding: 20px 32px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--canvas);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .topbar-left h2 {
+      font-size: 1.14rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .topbar-left p {
+      font-size: 0.79rem;
+      color: var(--text-secondary);
+      margin-top: 1px;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .topbar-right .refresh-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      font-size: 0.79rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: var(--canvas-alt);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: border-color 0.15s;
+      font-family: var(--font-sans);
+    }
+
+    .topbar-right .refresh-btn:hover { border-color: var(--teal); color: var(--text-primary); }
+
+    .topbar-right .last-refresh {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+    }
+
+    .content {
+      padding: 28px 32px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    /* ── Section Headers ──────────────────────────────── */
+    .section-header {
+      font-size: 0.79rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      margin-bottom: 12px;
+    }
+
+    /* ── Stat Cards ───────────────────────────────────── */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .stat-card {
+      background: var(--canvas);
+      padding: 20px 24px;
+    }
+
+    .stat-label {
+      font-size: 0.71rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+    }
+
+    .stat-value {
+      font-family: var(--font-mono);
+      font-size: 1.71rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1;
+    }
+
+    .stat-trend {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      font-weight: 500;
+      margin-top: 6px;
+    }
+
+    .stat-trend.up { color: var(--teal); }
+    .stat-trend.neutral { color: var(--text-tertiary); }
+
+    /* ── Developer Profile Cards ──────────────────────── */
+    .dev-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+
+    .dev-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px 24px;
+      background: var(--canvas);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      position: relative;
+    }
+
+    .dev-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+    }
+
+    .dev-card-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .dev-card-avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.86rem;
+      font-weight: 700;
+      flex-shrink: 0;
+      letter-spacing: -0.01em;
+    }
+
+    .dev-card-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .dev-card-uuid {
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .dev-card-badges {
+      display: flex;
+      gap: 6px;
+      margin-top: 4px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .badge.senior { background: var(--purple-dim); color: var(--purple); }
+    .badge.mid { background: var(--blue-dim); color: var(--blue); }
+    .badge.junior { background: var(--teal-dim); color: var(--teal); }
+
+    .badge.platform { background: var(--amber-dim); color: var(--amber); }
+    .badge.frontend { background: var(--blue-dim); color: var(--blue); }
+    .badge.infra { background: var(--purple-dim); color: var(--purple); }
+
+    .on-call-indicator {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--red);
+      background: var(--red-dim);
+      padding: 3px 8px;
+      border-radius: 4px;
+    }
+
+    .on-call-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--red);
+      position: relative;
+    }
+
+    .on-call-dot::before {
+      content: '';
+      position: absolute;
+      inset: -3px;
+      border-radius: 50%;
+      background: var(--red);
+      opacity: 0;
+      animation: pulse-red 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse-red {
+      0%, 100% { opacity: 0; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.8); }
+    }
+
+    .dev-card-metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+
+    .mini-metric {
+      background: var(--canvas-alt);
+      padding: 10px 12px;
+      text-align: center;
+    }
+
+    .mini-metric-value {
+      font-family: var(--font-mono);
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1;
+    }
+
+    .mini-metric-label {
+      font-size: 0.64rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-tertiary);
+      margin-top: 4px;
+    }
+
+    /* ── Activity Heatmap Bar ─────────────────────────── */
+    .heatmap-bar {
+      display: flex;
+      gap: 2px;
+    }
+
+    .heatmap-block {
+      width: 100%;
+      height: 8px;
+      border-radius: 2px;
+      flex: 1;
+    }
+
+    .heatmap-label {
+      font-size: 0.64rem;
+      color: var(--text-tertiary);
+      margin-bottom: 4px;
+    }
+
+    /* ── Collaboration Matrix ─────────────────────────── */
+    .matrix-container {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .matrix-container table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .matrix-container thead { background: var(--canvas-alt); }
+
+    .matrix-container th {
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .matrix-container th:first-child {
+      text-align: left;
+      color: var(--text-tertiary);
+      font-size: 0.64rem;
+    }
+
+    .matrix-container td {
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      font-weight: 500;
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+      transition: background 0.1s;
+    }
+
+    .matrix-container td:first-child {
+      text-align: left;
+      font-size: 0.71rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: var(--canvas-alt);
+      border-right: 1px solid var(--border);
+    }
+
+    .matrix-container tr:last-child td { border-bottom: none; }
+    .matrix-container tbody tr:hover td { background: rgba(247, 248, 250, 0.5); }
+    .matrix-container tbody tr:hover td:first-child { background: var(--canvas-alt); }
+
+    .matrix-cell {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 24px;
+      border-radius: 3px;
+      font-size: 0.71rem;
+    }
+
+    .matrix-cell.self {
+      background: var(--canvas-alt);
+      color: var(--text-tertiary);
+    }
+
+    /* ── Team Health Indicators ────────────────────────── */
+    .health-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .health-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px 24px;
+      background: var(--canvas);
+    }
+
+    .health-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .health-title {
+      font-size: 0.79rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .health-value {
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      font-weight: 600;
+    }
+
+    .health-bar-track {
+      width: 100%;
+      height: 8px;
+      background: var(--canvas-alt);
+      border-radius: 4px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .health-bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.6s ease;
+    }
+
+    .health-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 8px;
+    }
+
+    .health-meta span {
+      font-size: 0.68rem;
+      color: var(--text-tertiary);
+      font-family: var(--font-mono);
+    }
+
+    /* ── Two-column layout ────────────────────────────── */
+    .grid-2col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+    }
+
+    /* ── Responsive ────────────────────────────────────── */
+    @media (max-width: 1024px) {
+      .grid-2col { grid-template-columns: 1fr; }
+      .stat-grid { grid-template-columns: repeat(2, 1fr); }
+      .dev-grid { grid-template-columns: 1fr; }
+      .health-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 768px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .sidebar-toggle { display: flex; }
+      .sidebar-overlay.open { display: block; }
+      .main { margin-left: 0; }
+      .topbar { padding: 16px 20px; padding-left: 60px; }
+      .content { padding: 20px 16px 40px; }
+      .stat-grid { grid-template-columns: 1fr 1fr; }
+      .matrix-container { overflow-x: auto; }
+      .matrix-container table { min-width: 700px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Sidebar Toggle (mobile) -->
+  <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <h1>EngineerPulse</h1>
+      <span>Pipeline Dashboard</span>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="index.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        Dashboard
+      </a>
+      <a href="pipelines.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        Pipelines
+      </a>
+      <a href="impact.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+        Impact Matrix
+      </a>
+      <a href="team.html" class="active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Team
+      </a>
+      <div class="sidebar-section-label">Analysis</div>
+      <a href="analyze.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M10 12l2 2 4-4"/></svg>
+        Repo Analyzer
+      </a>
+      <a href="reports.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Report Hub
+      </a>
+      <div class="sidebar-section-label">Sources</div>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+        GitHub
+      </a>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        Jira
+      </a>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        CI/CD
+      </a>
+      <div class="sidebar-section-label">AI Layer</div>
+      <a href="insights.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+        AI Insights
+      </a>
+      <a href="console.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        Review Console
+      </a>
+      <div class="sidebar-section-label">Settings</div>
+      <a href="config.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Configuration
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      Team Analytics<br>
+      <span class="version">v0.2.0-alpha</span>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main">
+    <!-- Top Bar -->
+    <div class="topbar">
+      <div class="topbar-left">
+        <h2>Team Overview</h2>
+        <p>Sprint 24-12 · 8 Active Developers</p>
+      </div>
+      <div class="topbar-right">
+        <span class="last-refresh" id="lastRefresh">Updated 0s ago</span>
+        <button class="refresh-btn" id="refreshBtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          Refresh
+        </button>
+      </div>
+    </div>
+
+    <div class="content">
+      <!-- Team Summary Stats -->
+      <section>
+        <div class="section-header">Team Summary</div>
+        <div class="stat-grid" id="statGrid"></div>
+      </section>
+
+      <!-- Developer Profile Cards -->
+      <section>
+        <div class="section-header">Developer Profiles</div>
+        <div class="dev-grid" id="devGrid"></div>
+      </section>
+
+      <!-- Collaboration Matrix -->
+      <section>
+        <div class="section-header">Collaboration Matrix — Review Interactions</div>
+        <div class="matrix-container">
+          <table id="matrixTable"></table>
+        </div>
+      </section>
+
+      <!-- Team Health Indicators -->
+      <section>
+        <div class="section-header">Team Health Indicators</div>
+        <div class="health-grid" id="healthGrid"></div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    // ── Mock Data ──────────────────────────────────────────
+
+    const STATS = [
+      { label: 'Active Developers', value: '8', trend: '+2 from last sprint', dir: 'up' },
+      { label: 'Avg PRs/Sprint', value: '10.3', trend: '+1.2 trend', dir: 'up' },
+      { label: 'Team Velocity', value: '87', trend: 'target 75 · story pts', dir: 'up' },
+      { label: 'Collaboration Score', value: '8.4', trend: '/10', dir: 'neutral' },
+    ];
+
+    const AVATAR_COLORS = [
+      { bg: 'rgba(0, 201, 167, 0.12)', fg: '#00C9A7' },
+      { bg: 'rgba(59, 130, 246, 0.12)', fg: '#3B82F6' },
+      { bg: 'rgba(139, 92, 246, 0.12)', fg: '#8B5CF6' },
+      { bg: 'rgba(245, 166, 35, 0.12)', fg: '#F5A623' },
+      { bg: 'rgba(239, 68, 68, 0.12)', fg: '#EF4444' },
+      { bg: 'rgba(16, 185, 129, 0.12)', fg: '#10B981' },
+      { bg: 'rgba(99, 102, 241, 0.12)', fg: '#6366F1' },
+      { bg: 'rgba(236, 72, 153, 0.12)', fg: '#EC4899' },
+    ];
+
+    const DEVS = [
+      { uuid: 'eng-a3f9', initials: 'A3', role: 'Senior', team: 'Platform', commits: 47, prs: 12, reviewsGiven: 14, reviewsReceived: 8, onCall: false },
+      { uuid: 'eng-b72c', initials: 'B7', role: 'Mid', team: 'Platform', commits: 38, prs: 9, reviewsGiven: 8, reviewsReceived: 11, onCall: false },
+      { uuid: 'eng-d4e1', initials: 'D4', role: 'Senior', team: 'Frontend', commits: 52, prs: 14, reviewsGiven: 16, reviewsReceived: 6, onCall: false },
+      { uuid: 'eng-f08a', initials: 'F0', role: 'Mid', team: 'Infra', commits: 29, prs: 7, reviewsGiven: 5, reviewsReceived: 13, onCall: true },
+      { uuid: 'eng-c5b3', initials: 'C5', role: 'Senior', team: 'Platform', commits: 41, prs: 11, reviewsGiven: 12, reviewsReceived: 9, onCall: false },
+      { uuid: 'eng-e917', initials: 'E9', role: 'Mid', team: 'Frontend', commits: 33, prs: 8, reviewsGiven: 6, reviewsReceived: 7, onCall: false },
+      { uuid: 'eng-8a2d', initials: '8A', role: 'Junior', team: 'Infra', commits: 56, prs: 16, reviewsGiven: 18, reviewsReceived: 10, onCall: false },
+      { uuid: 'eng-1fc6', initials: '1F', role: 'Junior', team: 'Frontend', commits: 22, prs: 5, reviewsGiven: 3, reviewsReceived: 4, onCall: true },
+    ];
+
+    // Activity heatmap data (14 days, 0-4 intensity)
+    const HEATMAP_DATA = [
+      [3, 2, 4, 1, 3, 4, 0, 1, 3, 2, 4, 3, 3, 2],
+      [2, 3, 1, 2, 3, 2, 1, 0, 2, 3, 2, 1, 3, 2],
+      [4, 3, 4, 2, 4, 3, 0, 2, 4, 3, 4, 4, 3, 3],
+      [1, 2, 2, 1, 1, 2, 0, 1, 2, 1, 3, 2, 1, 1],
+      [3, 2, 3, 2, 3, 3, 1, 1, 3, 2, 3, 2, 3, 2],
+      [2, 2, 3, 1, 2, 2, 0, 1, 2, 2, 3, 2, 2, 1],
+      [4, 4, 3, 3, 4, 4, 1, 2, 4, 3, 4, 4, 4, 3],
+      [1, 1, 2, 0, 1, 1, 0, 0, 1, 1, 2, 1, 1, 1],
+    ];
+
+    const HEATMAP_COLORS = [
+      'rgba(229, 231, 235, 1)',    // 0 — no activity
+      'rgba(0, 201, 167, 0.2)',    // 1 — low
+      'rgba(0, 201, 167, 0.4)',    // 2 — medium-low
+      'rgba(0, 201, 167, 0.65)',   // 3 — medium-high
+      'rgba(0, 201, 167, 0.9)',    // 4 — high
+    ];
+
+    // Collaboration matrix (review counts between devs)
+    const COLLAB_MATRIX = [
+      [0, 5, 3, 1, 4, 2, 1, 0],
+      [3, 0, 2, 4, 1, 0, 3, 1],
+      [6, 1, 0, 0, 3, 4, 2, 1],
+      [0, 2, 0, 0, 1, 0, 2, 0],
+      [3, 2, 4, 1, 0, 1, 2, 0],
+      [1, 0, 3, 0, 1, 0, 1, 0],
+      [4, 3, 5, 2, 3, 1, 0, 1],
+      [0, 1, 1, 0, 0, 0, 1, 0],
+    ];
+
+    const HEALTH = [
+      { title: 'Bus Factor', value: '3.2', max: '5.0', pct: 64, color: 'var(--amber)', status: 'amber' },
+      { title: 'Knowledge Distribution', value: '7.1', max: '10.0', pct: 71, color: 'var(--teal)', status: 'teal' },
+      { title: 'Review Turnaround', value: '4.2h', max: 'target 6h', pct: 70, color: 'var(--teal)', status: 'green' },
+    ];
+
+    // ── Render Stats ──────────────────────────────────────
+
+    function renderStats() {
+      const grid = document.getElementById('statGrid');
+      grid.innerHTML = STATS.map(s => `
+        <div class="stat-card">
+          <div class="stat-label">${s.label}</div>
+          <div class="stat-value">${s.value}</div>
+          <div class="stat-trend ${s.dir}">
+            ${s.dir === 'up' ? '↑' : '—'} ${s.trend}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // ── Render Developer Cards ────────────────────────────
+
+    function renderDevCards() {
+      const grid = document.getElementById('devGrid');
+      grid.innerHTML = DEVS.map((d, i) => {
+        const ac = AVATAR_COLORS[i % AVATAR_COLORS.length];
+        const roleCls = d.role.toLowerCase();
+        const teamCls = d.team.toLowerCase() === 'infrastructure' ? 'infra' : d.team.toLowerCase();
+        const heatmap = HEATMAP_DATA[i];
+
+        return `
+          <div class="dev-card">
+            ${d.onCall ? `
+              <div class="on-call-indicator">
+                <div class="on-call-dot"></div>
+                On-Call
+              </div>
+            ` : ''}
+            <div class="dev-card-header">
+              <div class="dev-card-avatar" style="background: ${ac.bg}; color: ${ac.fg};">
+                ${d.initials}
+              </div>
+              <div class="dev-card-info">
+                <div class="dev-card-uuid">${d.uuid}</div>
+                <div class="dev-card-badges">
+                  <span class="badge ${roleCls}">${d.role}</span>
+                  <span class="badge ${teamCls}">${d.team}</span>
+                </div>
+              </div>
+            </div>
+            <div class="dev-card-metrics">
+              <div class="mini-metric">
+                <div class="mini-metric-value">${d.commits}</div>
+                <div class="mini-metric-label">Commits</div>
+              </div>
+              <div class="mini-metric">
+                <div class="mini-metric-value">${d.prs}</div>
+                <div class="mini-metric-label">PRs</div>
+              </div>
+              <div class="mini-metric">
+                <div class="mini-metric-value">${d.reviewsGiven}</div>
+                <div class="mini-metric-label">Rev Given</div>
+              </div>
+              <div class="mini-metric">
+                <div class="mini-metric-value">${d.reviewsReceived}</div>
+                <div class="mini-metric-label">Rev Recv</div>
+              </div>
+            </div>
+            <div class="heatmap-label">14-day activity</div>
+            <div class="heatmap-bar">
+              ${heatmap.map(v => `<div class="heatmap-block" style="background: ${HEATMAP_COLORS[v]};"></div>`).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ── Render Collaboration Matrix ───────────────────────
+
+    function renderMatrix() {
+      const table = document.getElementById('matrixTable');
+      const uuids = DEVS.map(d => d.uuid);
+      const maxVal = Math.max(...COLLAB_MATRIX.flat().filter(v => v > 0));
+
+      let html = '<thead><tr><th>Reviewer ↓ · Author →</th>';
+      uuids.forEach(u => { html += `<th>${u}</th>`; });
+      html += '</tr></thead><tbody>';
+
+      COLLAB_MATRIX.forEach((row, ri) => {
+        html += `<tr><td>${uuids[ri]}</td>`;
+        row.forEach((val, ci) => {
+          if (ri === ci) {
+            html += '<td><span class="matrix-cell self">—</span></td>';
+          } else if (val === 0) {
+            html += '<td><span class="matrix-cell" style="color: var(--text-tertiary);">0</span></td>';
+          } else {
+            const intensity = val / maxVal;
+            const alpha = 0.15 + intensity * 0.75;
+            html += `<td><span class="matrix-cell" style="background: rgba(0, 201, 167, ${alpha.toFixed(2)}); color: ${intensity > 0.5 ? '#fff' : 'var(--text-primary)'};">${val}</span></td>`;
+          }
+        });
+        html += '</tr>';
+      });
+
+      html += '</tbody>';
+      table.innerHTML = html;
+    }
+
+    // ── Render Health Indicators ──────────────────────────
+
+    function renderHealth() {
+      const grid = document.getElementById('healthGrid');
+      grid.innerHTML = HEALTH.map(h => `
+        <div class="health-card">
+          <div class="health-header">
+            <span class="health-title">${h.title}</span>
+            <span class="health-value" style="color: ${h.color};">${h.value}</span>
+          </div>
+          <div class="health-bar-track">
+            <div class="health-bar-fill" style="width: ${h.pct}%; background: ${h.color};"></div>
+          </div>
+          <div class="health-meta">
+            <span>0</span>
+            <span>${h.max}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // ── Sidebar Toggle ────────────────────────────────────
+
+    const sidebar = document.getElementById('sidebar');
+    const overlay = document.getElementById('sidebarOverlay');
+    const toggle = document.getElementById('sidebarToggle');
+
+    toggle.addEventListener('click', () => {
+      sidebar.classList.toggle('open');
+      overlay.classList.toggle('open');
+    });
+
+    overlay.addEventListener('click', () => {
+      sidebar.classList.remove('open');
+      overlay.classList.remove('open');
+    });
+
+    // ── Refresh Timer ─────────────────────────────────────
+
+    let refreshSeconds = 0;
+    const refreshEl = document.getElementById('lastRefresh');
+
+    setInterval(() => {
+      refreshSeconds++;
+      if (refreshSeconds < 60) {
+        refreshEl.textContent = `Updated ${refreshSeconds}s ago`;
+      } else {
+        refreshEl.textContent = `Updated ${Math.floor(refreshSeconds / 60)}m ago`;
+      }
+    }, 1000);
+
+    document.getElementById('refreshBtn').addEventListener('click', () => {
+      refreshSeconds = 0;
+      refreshEl.textContent = 'Updated 0s ago';
+    });
+
+    // ── Init ──────────────────────────────────────────────
+
+    renderStats();
+    renderDevCards();
+    renderMatrix();
+    renderHealth();
+  </script>
+</body>
+</html>

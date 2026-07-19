@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EngineerPulse — Pipeline Dashboard</title>
+  <meta name="description" content="Engineering Intelligence Platform — Phase 1 Pipeline Dashboard for data ingestion verification.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="/vendor/chart.js"></script>
+  <style>
+    /* ── Reset & Base ─────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --sidebar: #0F1117;
+      --sidebar-hover: #1A1D27;
+      --sidebar-active: #242735;
+      --canvas: #FFFFFF;
+      --canvas-alt: #F7F8FA;
+      --teal: #00C9A7;
+      --teal-dim: rgba(0, 201, 167, 0.12);
+      --amber: #F5A623;
+      --amber-dim: rgba(245, 166, 35, 0.12);
+      --blue: #3B82F6;
+      --blue-dim: rgba(59, 130, 246, 0.12);
+      --purple: #8B5CF6;
+      --purple-dim: rgba(139, 92, 246, 0.12);
+      --red: #EF4444;
+      --red-dim: rgba(239, 68, 68, 0.12);
+      --text-primary: #111827;
+      --text-secondary: #6B7280;
+      --text-tertiary: #9CA3AF;
+      --border: #E5E7EB;
+      --sidebar-width: 240px;
+      --font-sans: 'Inter', -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+    }
+
+    html { font-size: 14px; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--canvas);
+      color: var(--text-primary);
+      display: flex;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Sidebar ──────────────────────────────────────── */
+    .sidebar {
+      width: var(--sidebar-width);
+      min-height: 100vh;
+      background: var(--sidebar);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 100;
+      transition: transform 0.25s ease;
+    }
+
+    .sidebar-brand {
+      padding: 24px 20px 20px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .sidebar-brand h1 {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #fff;
+    }
+
+    .sidebar-brand span {
+      display: block;
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+      margin-top: 2px;
+      font-weight: 400;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .sidebar-nav {
+      flex: 1;
+      padding: 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .sidebar-nav a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      color: rgba(255,255,255,0.55);
+      text-decoration: none;
+      font-size: 0.86rem;
+      font-weight: 500;
+      border-radius: 6px;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .sidebar-nav a:hover { background: var(--sidebar-hover); color: rgba(255,255,255,0.85); }
+    .sidebar-nav a.active { background: var(--sidebar-active); color: #fff; }
+
+    .sidebar-nav a svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      opacity: 0.6;
+    }
+
+    .sidebar-nav a.active svg { opacity: 1; }
+
+    .sidebar-section-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: rgba(255,255,255,0.25);
+      padding: 20px 12px 6px;
+      font-weight: 600;
+    }
+
+    .sidebar-footer {
+      padding: 16px 20px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      font-size: 0.71rem;
+      color: rgba(255,255,255,0.25);
+    }
+
+    .sidebar-footer .version {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+    }
+
+    /* ── Mobile sidebar toggle ────────────────────────── */
+    .sidebar-toggle {
+      display: none;
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 200;
+      background: var(--sidebar);
+      border: none;
+      color: #fff;
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sidebar-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      z-index: 90;
+    }
+
+    /* ── Main Content ─────────────────────────────────── */
+    .main {
+      margin-left: var(--sidebar-width);
+      flex: 1;
+      min-height: 100vh;
+    }
+
+    .topbar {
+      padding: 20px 32px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--canvas);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .topbar-left h2 {
+      font-size: 1.14rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .topbar-left p {
+      font-size: 0.79rem;
+      color: var(--text-secondary);
+      margin-top: 1px;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .topbar-right .refresh-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      font-size: 0.79rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: var(--canvas-alt);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: border-color 0.15s;
+      font-family: var(--font-sans);
+    }
+
+    .topbar-right .refresh-btn:hover { border-color: var(--teal); color: var(--text-primary); }
+
+    .topbar-right .last-refresh {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+    }
+
+    .content {
+      padding: 28px 32px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    /* ── Section Headers ──────────────────────────────── */
+    .section-header {
+      font-size: 0.79rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      margin-bottom: 12px;
+    }
+
+    /* ── Pipeline Health Bar ──────────────────────────── */
+    .pipeline-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .pipeline-source {
+      background: var(--canvas);
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .status-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .status-dot.green {
+      background: var(--teal);
+    }
+
+    .status-dot.green::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      background: var(--teal);
+      opacity: 0;
+      animation: pulse-green 2s ease-in-out infinite;
+    }
+
+    .status-dot.red {
+      background: var(--red);
+    }
+
+    .status-dot.red::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      background: var(--red);
+      opacity: 0;
+      animation: pulse-red 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse-green {
+      0%, 100% { opacity: 0; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(1.6); }
+    }
+
+    @keyframes pulse-red {
+      0%, 100% { opacity: 0; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.8); }
+    }
+
+    .pipeline-info { flex: 1; }
+
+    .pipeline-name {
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .pipeline-meta {
+      display: flex;
+      gap: 16px;
+      margin-top: 4px;
+    }
+
+    .pipeline-meta span {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+    }
+
+    .pipeline-count {
+      font-family: var(--font-mono);
+      font-size: 1.43rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      text-align: right;
+      min-width: 60px;
+    }
+
+    .pipeline-count-label {
+      font-size: 0.68rem;
+      color: var(--text-tertiary);
+      text-align: right;
+      margin-top: 2px;
+    }
+
+    /* ── Team Table ────────────────────────────────────── */
+    .table-container {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .table-container table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .table-container thead { background: var(--canvas-alt); }
+
+    .table-container th {
+      padding: 10px 16px;
+      font-size: 0.71rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+      transition: color 0.15s;
+    }
+
+    .table-container th:hover { color: var(--text-primary); }
+
+    .table-container th .sort-icon {
+      display: inline-block;
+      margin-left: 4px;
+      opacity: 0.3;
+      font-size: 0.68rem;
+    }
+
+    .table-container th.sorted .sort-icon { opacity: 1; color: var(--teal); }
+
+    .table-container td {
+      padding: 12px 16px;
+      font-size: 0.86rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    .table-container tr:last-child td { border-bottom: none; }
+    .table-container tbody tr:hover { background: var(--canvas-alt); }
+
+    .dev-cell {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dev-avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--teal-dim);
+      color: var(--teal);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.71rem;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    .dev-name { font-weight: 500; }
+
+    .metric-val {
+      font-family: var(--font-mono);
+      font-weight: 500;
+    }
+
+    .last-active {
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      color: var(--text-tertiary);
+    }
+
+    /* ── Chart Container ──────────────────────────────── */
+    .chart-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 24px;
+      background: var(--canvas);
+    }
+
+    .chart-card canvas {
+      width: 100% !important;
+      max-height: 280px;
+    }
+
+    .chart-legend {
+      display: flex;
+      gap: 20px;
+      margin-bottom: 16px;
+    }
+
+    .chart-legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.79rem;
+      color: var(--text-secondary);
+    }
+
+    .chart-legend-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+    }
+
+    /* ── Events Feed ──────────────────────────────────── */
+    .events-feed {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .events-feed-header {
+      padding: 12px 16px;
+      background: var(--canvas-alt);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .events-feed-header span {
+      font-size: 0.71rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+    }
+
+    .events-feed-header .event-count {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+    }
+
+    .events-list {
+      max-height: 520px;
+      overflow-y: auto;
+    }
+
+    .events-list::-webkit-scrollbar { width: 6px; }
+    .events-list::-webkit-scrollbar-track { background: transparent; }
+    .events-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    .event-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      transition: background 0.1s;
+    }
+
+    .event-row:last-child { border-bottom: none; }
+    .event-row:hover { background: var(--canvas-alt); }
+
+    .event-badge {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      min-width: 52px;
+      text-align: center;
+    }
+
+    .event-badge.push { background: var(--blue-dim); color: var(--blue); }
+    .event-badge.pr { background: var(--teal-dim); color: var(--teal); }
+    .event-badge.jira { background: var(--amber-dim); color: var(--amber); }
+    .event-badge.ci { background: var(--purple-dim); color: var(--purple); }
+
+    .event-details { flex: 1; min-width: 0; }
+
+    .event-repo {
+      font-size: 0.86rem;
+      font-weight: 500;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .event-dev {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+      margin-top: 1px;
+    }
+
+    .event-time {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* ── Two-column layout for chart + events ─────────── */
+    .grid-2col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+    }
+
+    /* ── Responsive ────────────────────────────────────── */
+    @media (max-width: 1024px) {
+      .grid-2col { grid-template-columns: 1fr; }
+      .pipeline-bar { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 768px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .sidebar-toggle { display: flex; }
+      .sidebar-overlay.open { display: block; }
+      .main { margin-left: 0; }
+      .topbar { padding: 16px 20px; padding-left: 60px; }
+      .content { padding: 20px 16px 40px; }
+      .table-container { overflow-x: auto; }
+      .table-container table { min-width: 700px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Sidebar Toggle (mobile) -->
+  <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <h1>EngineerPulse</h1>
+      <span>Pipeline Dashboard</span>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="index.html" class="active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        Dashboard
+      </a>
+      <a href="pipelines.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        Pipelines
+      </a>
+      <a href="impact.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+        Impact Matrix
+      </a>
+      <a href="team.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Team
+      </a>
+      <div class="sidebar-section-label">Analysis</div>
+      <a href="analyze.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M10 12l2 2 4-4"/></svg>
+        Repo Analyzer
+      </a>
+      <a href="reports.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Report Hub
+      </a>
+      <div class="sidebar-section-label">Sources</div>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+        GitHub
+      </a>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        Jira
+      </a>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        CI/CD
+      </a>
+      <div class="sidebar-section-label">AI Layer</div>
+      <a href="insights.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+        AI Insights
+      </a>
+      <a href="console.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        Review Console
+      </a>
+      <div class="sidebar-section-label">Settings</div>
+      <a href="config.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Configuration
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      Phase 1 — Data Ingestion<br>
+      <span class="version">v0.1.0-alpha</span>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main">
+    <!-- Top Bar -->
+    <div class="topbar">
+      <div class="topbar-left">
+        <h2>Pipeline Dashboard</h2>
+        <p>Sprint 24-12 · Jun 10 – Jun 24, 2026</p>
+      </div>
+      <div class="topbar-right">
+        <span class="last-refresh" id="lastRefresh">Updated 0s ago</span>
+        <button class="refresh-btn" id="refreshBtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          Refresh
+        </button>
+      </div>
+    </div>
+
+    <div class="content">
+      <!-- Pipeline Health Bar -->
+      <section>
+        <div class="section-header">Pipeline Health</div>
+        <div class="pipeline-bar" id="pipelineBar"></div>
+      </section>
+
+      <!-- Team Overview Table -->
+      <section>
+        <div class="section-header">Team Overview</div>
+        <div class="table-container" style="padding: 40px; text-align: center; background: var(--canvas-alt);">
+          <h3 style="margin-bottom: 12px; color: var(--text-primary);">The "Most Commits" Leaderboard has been deprecated.</h3>
+          <p style="color: var(--text-secondary); margin-bottom: 24px;">To shift focus from volume to impact and prevent metric gaming, this view has been replaced by the Velocity vs. Quality Impact Matrix.</p>
+          <a href="impact.html" style="display: inline-block; padding: 10px 20px; background: var(--teal); color: #fff; text-decoration: none; border-radius: 6px; font-weight: 600;">View Impact Matrix</a>
+        </div>
+      </section>
+
+      <!-- Activity Timeline + Events Feed -->
+      <div class="grid-2col">
+        <!-- Activity Timeline -->
+        <section>
+          <div class="section-header">Activity Timeline — 14 Days</div>
+          <div class="chart-card">
+            <div class="chart-legend">
+              <div class="chart-legend-item">
+                <div class="chart-legend-dot" style="background: var(--blue);"></div>
+                Commits
+              </div>
+              <div class="chart-legend-item">
+                <div class="chart-legend-dot" style="background: var(--teal);"></div>
+                PRs Merged
+              </div>
+            </div>
+            <canvas id="activityChart"></canvas>
+          </div>
+        </section>
+
+        <!-- Recent Events Feed -->
+        <section>
+          <div class="section-header">Recent Events</div>
+          <div class="events-feed">
+            <div class="events-feed-header">
+              <span>Webhook Events</span>
+              <span class="event-count">Last 20</span>
+            </div>
+            <div class="events-list" id="eventsList"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // ── Mock Data ──────────────────────────────────────────
+
+    const PIPELINES = [
+      { name: 'GitHub Webhooks', status: 'green', lastEvent: '4m ago', eventsToday: 1284 },
+      { name: 'Jira Webhooks', status: 'green', lastEvent: '12m ago', eventsToday: 342 },
+      { name: 'CI/CD Events', status: 'red', lastEvent: '47m ago', eventsToday: 89 },
+    ];
+
+    const TEAM = [
+      { name: 'Priya Sharma', initials: 'PS', commits: 47, prs: 12, tickets: 8, mergeTime: 3.2, lastActive: '2m ago', lastActiveMin: 2 },
+      { name: 'Marcus Chen', initials: 'MC', commits: 38, prs: 9, tickets: 11, mergeTime: 4.8, lastActive: '18m ago', lastActiveMin: 18 },
+      { name: 'Ava Lindström', initials: 'AL', commits: 52, prs: 14, tickets: 6, mergeTime: 2.1, lastActive: '5m ago', lastActiveMin: 5 },
+      { name: 'Jamal Okafor', initials: 'JO', commits: 29, prs: 7, tickets: 13, mergeTime: 6.4, lastActive: '1h ago', lastActiveMin: 60 },
+      { name: 'Lena Voronova', initials: 'LV', commits: 41, prs: 11, tickets: 9, mergeTime: 3.7, lastActive: '34m ago', lastActiveMin: 34 },
+      { name: 'David Park', initials: 'DP', commits: 33, prs: 8, tickets: 7, mergeTime: 5.1, lastActive: '12m ago', lastActiveMin: 12 },
+      { name: 'Sofia Reyes', initials: 'SR', commits: 56, prs: 16, tickets: 10, mergeTime: 1.9, lastActive: '1m ago', lastActiveMin: 1 },
+      { name: 'Tobias Engel', initials: 'TE', commits: 22, prs: 5, tickets: 4, mergeTime: 8.3, lastActive: '3h ago', lastActiveMin: 180 },
+    ];
+
+    const CHART_LABELS = (() => {
+      const labels = [];
+      const today = new Date(2026, 5, 24);
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date(today);
+        d.setDate(d.getDate() - i);
+        labels.push(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+      }
+      return labels;
+    })();
+
+    const CHART_COMMITS = [18, 24, 31, 27, 42, 38, 8, 12, 35, 29, 44, 37, 41, 23];
+    const CHART_PRS     = [3, 5, 7, 4, 9, 6, 1, 2, 8, 5, 11, 7, 9, 4];
+
+    const REPOS = [
+      'argus/platform-core', 'argus/data-pipeline', 'argus/webhook-gateway',
+      'argus/frontend-app', 'argus/ml-engine', 'argus/auth-service',
+      'argus/metrics-api', 'argus/config-store'
+    ];
+
+    const DEV_UUIDS = [
+      'eng-a3f9', 'eng-b72c', 'eng-d4e1', 'eng-f08a',
+      'eng-c5b3', 'eng-e917', 'eng-8a2d', 'eng-1fc6'
+    ];
+
+    const EVENT_TYPES = ['push', 'pr', 'jira', 'ci'];
+    const EVENT_LABELS = { push: 'Push', pr: 'PR', jira: 'Jira', ci: 'CI' };
+
+    const EVENTS = (() => {
+      const events = [];
+      const timeOffsets = [
+        '1m ago', '2m ago', '4m ago', '5m ago', '7m ago',
+        '9m ago', '12m ago', '14m ago', '18m ago', '21m ago',
+        '25m ago', '28m ago', '33m ago', '37m ago', '41m ago',
+        '44m ago', '49m ago', '53m ago', '58m ago', '1h ago'
+      ];
+      for (let i = 0; i < 20; i++) {
+        events.push({
+          type: EVENT_TYPES[i % 4],
+          repo: REPOS[i % REPOS.length],
+          dev: DEV_UUIDS[i % DEV_UUIDS.length],
+          time: timeOffsets[i],
+        });
+      }
+      return events;
+    })();
+
+    // ── Render Pipeline Health Bar ────────────────────────
+
+    function renderPipelines() {
+      const bar = document.getElementById('pipelineBar');
+      bar.innerHTML = PIPELINES.map(p => `
+        <div class="pipeline-source">
+          <div class="status-dot ${p.status}"></div>
+          <div class="pipeline-info">
+            <div class="pipeline-name">${p.name}</div>
+            <div class="pipeline-meta">
+              <span>Last event ${p.lastEvent}</span>
+              <span>${p.status === 'green' ? 'Healthy' : 'Degraded'}</span>
+            </div>
+          </div>
+          <div>
+            <div class="pipeline-count">${p.eventsToday.toLocaleString()}</div>
+            <div class="pipeline-count-label">events today</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // ── Team Table logic removed (deprecated) ──────────────────────────
+
+    // ── Render Activity Chart ─────────────────────────────
+
+    function renderChart() {
+      const ctx = document.getElementById('activityChart').getContext('2d');
+      new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: CHART_LABELS,
+          datasets: [
+            {
+              label: 'Commits',
+              data: CHART_COMMITS,
+              backgroundColor: '#3B82F6',
+              borderRadius: 3,
+              barPercentage: 0.7,
+              categoryPercentage: 0.8,
+            },
+            {
+              label: 'PRs Merged',
+              data: CHART_PRS,
+              backgroundColor: '#00C9A7',
+              borderRadius: 3,
+              barPercentage: 0.7,
+              categoryPercentage: 0.8,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0F1117',
+              titleFont: { family: "'Inter', sans-serif", size: 12 },
+              bodyFont: { family: "'JetBrains Mono', monospace", size: 11 },
+              padding: 10,
+              cornerRadius: 6,
+              displayColors: true,
+              boxWidth: 8,
+              boxHeight: 8,
+              boxPadding: 4,
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: {
+                font: { family: "'Inter', sans-serif", size: 10 },
+                color: '#9CA3AF',
+                maxRotation: 45,
+                minRotation: 0,
+              },
+              border: { display: false },
+            },
+            y: {
+              grid: { color: '#F3F4F6' },
+              ticks: {
+                font: { family: "'JetBrains Mono', monospace", size: 10 },
+                color: '#9CA3AF',
+                stepSize: 10,
+              },
+              border: { display: false },
+              beginAtZero: true,
+            }
+          },
+          interaction: {
+            intersect: false,
+            mode: 'index',
+          },
+        }
+      });
+    }
+
+    // ── Render Events Feed ────────────────────────────────
+
+    function renderEvents() {
+      const list = document.getElementById('eventsList');
+      list.innerHTML = EVENTS.map(ev => `
+        <div class="event-row">
+          <span class="event-badge ${ev.type}">${EVENT_LABELS[ev.type]}</span>
+          <div class="event-details">
+            <div class="event-repo">${ev.repo}</div>
+            <div class="event-dev">${ev.dev}</div>
+          </div>
+          <span class="event-time">${ev.time}</span>
+        </div>
+      `).join('');
+    }
+
+    // ── Sidebar Toggle ────────────────────────────────────
+
+    const sidebar = document.getElementById('sidebar');
+    const overlay = document.getElementById('sidebarOverlay');
+    const toggle = document.getElementById('sidebarToggle');
+
+    toggle.addEventListener('click', () => {
+      sidebar.classList.toggle('open');
+      overlay.classList.toggle('open');
+    });
+
+    overlay.addEventListener('click', () => {
+      sidebar.classList.remove('open');
+      overlay.classList.remove('open');
+    });
+
+    // ── Refresh Timer ─────────────────────────────────────
+
+    let refreshSeconds = 0;
+    const refreshEl = document.getElementById('lastRefresh');
+
+    setInterval(() => {
+      refreshSeconds++;
+      if (refreshSeconds < 60) {
+        refreshEl.textContent = `Updated ${refreshSeconds}s ago`;
+      } else {
+        refreshEl.textContent = `Updated ${Math.floor(refreshSeconds / 60)}m ago`;
+      }
+    }, 1000);
+
+    document.getElementById('refreshBtn').addEventListener('click', () => {
+      refreshSeconds = 0;
+      refreshEl.textContent = 'Updated 0s ago';
+    });
+
+    // ── Init ──────────────────────────────────────────────
+
+    renderPipelines();
+    renderChart();
+    renderEvents();
+  </script>
+</body>
+</html>

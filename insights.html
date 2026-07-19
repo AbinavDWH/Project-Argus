@@ -1,0 +1,1845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EngineerPulse — AI Insights</title>
+  <meta name="description" content="Engineering Intelligence Platform — Phase 3 AI Insights. RAG pipeline output with full source attribution.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --sidebar: #0F1117;
+      --sidebar-hover: #1A1D27;
+      --sidebar-active: #242735;
+      --canvas: #FFFFFF;
+      --canvas-alt: #F7F8FA;
+      --teal: #00C9A7;
+      --teal-dim: rgba(0, 201, 167, 0.12);
+      --teal-subtle: rgba(0, 201, 167, 0.05);
+      --amber: #F5A623;
+      --amber-dim: rgba(245, 166, 35, 0.12);
+      --amber-glow: rgba(245, 166, 35, 0.25);
+      --blue: #3B82F6;
+      --blue-dim: rgba(59, 130, 246, 0.12);
+      --purple: #8B5CF6;
+      --red: #EF4444;
+      --red-dim: rgba(239, 68, 68, 0.10);
+      --green: #22C55E;
+      --green-dim: rgba(34, 197, 94, 0.10);
+      --text-primary: #111827;
+      --text-secondary: #6B7280;
+      --text-tertiary: #9CA3AF;
+      --border: #E5E7EB;
+      --sidebar-width: 240px;
+      --font-sans: 'Inter', -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+    }
+
+    html { font-size: 14px; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--canvas);
+      color: var(--text-primary);
+      display: flex;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Sidebar ──────────────────────────────────────── */
+    .sidebar {
+      width: var(--sidebar-width);
+      min-height: 100vh;
+      background: var(--sidebar);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 100;
+      transition: transform 0.25s ease;
+    }
+
+    .sidebar-brand {
+      padding: 24px 20px 20px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .sidebar-brand h1 { font-size: 1rem; font-weight: 700; letter-spacing: -0.02em; }
+
+    .sidebar-brand span {
+      display: block;
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+      margin-top: 2px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .sidebar-nav {
+      flex: 1;
+      padding: 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .sidebar-nav a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      color: rgba(255,255,255,0.55);
+      text-decoration: none;
+      font-size: 0.86rem;
+      font-weight: 500;
+      border-radius: 6px;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .sidebar-nav a:hover { background: var(--sidebar-hover); color: rgba(255,255,255,0.85); }
+    .sidebar-nav a.active { background: var(--sidebar-active); color: #fff; }
+    .sidebar-nav a svg { width: 18px; height: 18px; flex-shrink: 0; opacity: 0.6; }
+    .sidebar-nav a.active svg { opacity: 1; }
+
+    .sidebar-section-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: rgba(255,255,255,0.25);
+      padding: 20px 12px 6px;
+      font-weight: 600;
+    }
+
+    .sidebar-footer {
+      padding: 16px 20px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      font-size: 0.71rem;
+      color: rgba(255,255,255,0.25);
+    }
+
+    .sidebar-footer .version { font-family: var(--font-mono); font-size: 0.68rem; }
+
+    .sidebar-toggle {
+      display: none;
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 200;
+      background: var(--sidebar);
+      border: none;
+      color: #fff;
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sidebar-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      z-index: 90;
+    }
+
+    /* ── Main ─────────────────────────────────────────── */
+    .main {
+      margin-left: var(--sidebar-width);
+      flex: 1;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      padding: 20px 32px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--canvas);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .topbar-left h2 { font-size: 1.14rem; font-weight: 700; letter-spacing: -0.01em; }
+    .topbar-left p { font-size: 0.79rem; color: var(--text-secondary); margin-top: 1px; }
+
+    .topbar-right { display: flex; align-items: center; gap: 8px; }
+
+    .phase-badge {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 4px;
+      background: var(--teal-dim);
+      color: var(--teal);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .content-wrapper {
+      display: grid;
+      grid-template-columns: 1fr 280px;
+      flex: 1;
+    }
+
+    .content {
+      padding: 28px 32px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+      min-width: 0;
+    }
+
+    .section-header {
+      font-size: 0.79rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      margin-bottom: 12px;
+    }
+
+    /* ── AI Confidence Panel (right sidebar) ──────────── */
+    .ai-panel {
+      border-left: 1px solid var(--border);
+      padding: 24px 20px;
+      background: var(--canvas-alt);
+      position: sticky;
+      top: 69px;
+      height: calc(100vh - 69px);
+      overflow-y: auto;
+    }
+
+    .ai-panel-title {
+      font-size: 0.71rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ai-panel-title .ai-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--teal);
+      animation: pulse-ai 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse-ai {
+      0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(0,201,167,0); }
+      50% { opacity: 0.8; box-shadow: 0 0 0 6px rgba(0,201,167,0.15); }
+    }
+
+    .ai-stat {
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .ai-stat:last-child { border-bottom: none; }
+
+    .ai-stat-label {
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+      margin-bottom: 4px;
+    }
+
+    .ai-stat-value {
+      font-family: var(--font-mono);
+      font-size: 1.28rem;
+      font-weight: 600;
+    }
+
+    .ai-stat-sub {
+      font-size: 0.68rem;
+      color: var(--text-tertiary);
+      margin-top: 2px;
+    }
+
+    .ai-hallucination-flag {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 10px;
+      background: var(--red-dim);
+      border-radius: 6px;
+      margin-top: 8px;
+      font-size: 0.71rem;
+      color: var(--red);
+      font-weight: 500;
+    }
+
+    .ai-timestamp {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* ── Brag Doc Generator ──────────────────────────── */
+    .brag-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brag-select {
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      padding: 7px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--canvas);
+      color: var(--text-primary);
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .brag-select:focus { border-color: var(--teal); }
+
+    .brag-generate-btn {
+      font-family: var(--font-sans);
+      font-size: 0.79rem;
+      font-weight: 600;
+      padding: 8px 18px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--canvas);
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .brag-generate-btn:hover { border-color: var(--teal); color: var(--teal); }
+
+    /* Loading spinner */
+    .brag-loading {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 64px 20px;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .brag-loading.visible { display: flex; }
+
+    .spinner {
+      width: 32px;
+      height: 32px;
+      border: 3px solid var(--border);
+      border-top-color: var(--teal);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .brag-loading-text {
+      font-size: 0.79rem;
+      color: var(--text-tertiary);
+    }
+
+    .brag-loading-sub {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--text-tertiary);
+      opacity: 0.6;
+    }
+
+    /* Brag document */
+    .brag-doc {
+      display: none;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .brag-doc.visible { display: block; }
+
+    .brag-doc-actions {
+      padding: 16px 20px;
+      background: var(--canvas-alt);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brag-accept-btn {
+      font-family: var(--font-sans);
+      font-size: 0.93rem;
+      font-weight: 700;
+      padding: 12px 32px;
+      border: none;
+      border-radius: 8px;
+      background: var(--teal);
+      color: #fff;
+      cursor: pointer;
+      transition: all 0.2s;
+      letter-spacing: -0.01em;
+      position: relative;
+    }
+
+    .brag-accept-btn:hover { background: #00b396; transform: translateY(-1px); }
+
+    .brag-accept-btn:active { transform: translateY(0); }
+
+    .brag-accept-btn.accepted {
+      background: var(--green);
+      cursor: default;
+      pointer-events: none;
+    }
+
+    .brag-edit-btn {
+      font-family: var(--font-sans);
+      font-size: 0.79rem;
+      font-weight: 500;
+      padding: 8px 18px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--canvas);
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+    }
+
+    .brag-edit-btn:hover { border-color: var(--text-secondary); color: var(--text-primary); }
+
+    .brag-action-warning {
+      font-size: 0.75rem;
+      color: var(--red);
+      font-weight: 500;
+      display: none;
+      align-items: center;
+      gap: 5px;
+      margin-left: 4px;
+    }
+
+    .brag-action-warning.visible { display: flex; }
+
+    .brag-action-status {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+    }
+
+    .brag-action-status.accepted-text { color: var(--green); font-weight: 600; }
+
+    .brag-section {
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brag-section:last-child { border-bottom: none; }
+
+    .brag-section-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .brag-section-title {
+      font-size: 0.93rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .confidence-badge {
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 3px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .confidence-badge.high { background: var(--teal-dim); color: var(--teal); }
+    .confidence-badge.medium { background: var(--amber-dim); color: var(--amber); }
+    .confidence-badge.low { background: var(--red-dim); color: var(--red); }
+
+    .ai-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      color: var(--teal);
+      opacity: 0.8;
+      margin-left: auto;
+      white-space: nowrap;
+    }
+
+    .ai-tag svg { width: 12px; height: 12px; }
+
+    .brag-text {
+      font-size: 0.86rem;
+      line-height: 1.65;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+    }
+
+    .sources-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 4px 10px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .sources-toggle:hover { border-color: var(--teal); color: var(--teal); }
+    .sources-toggle.expanded { border-color: var(--teal); color: var(--teal); background: var(--teal-subtle); }
+
+    .sources-toggle .arrow {
+      transition: transform 0.2s;
+      font-size: 0.68rem;
+    }
+
+    .sources-toggle.expanded .arrow { transform: rotate(90deg); }
+
+    .sources-list {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 14px;
+      background: var(--canvas-alt);
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    .sources-list.visible { display: block; }
+
+    .source-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 6px 0;
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      border-bottom: 1px solid rgba(0,0,0,0.04);
+    }
+
+    .source-item:last-child { border-bottom: none; }
+
+    .source-type {
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 3px;
+      text-transform: uppercase;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .source-type.pr { background: var(--teal-dim); color: var(--teal); }
+    .source-type.commit { background: var(--blue-dim); color: var(--blue); }
+    .source-type.jira { background: var(--amber-dim); color: var(--amber); }
+
+    .source-ref {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--teal);
+    }
+
+    /* ── PR Sentiment Analyzer ───────────────────────── */
+    .sentiment-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--border);
+    }
+
+    .sentiment-card {
+      background: var(--canvas);
+      padding: 18px 20px;
+    }
+
+    .sentiment-card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .sentiment-pr-title {
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .sentiment-dev {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+      margin-top: 2px;
+    }
+
+    .sentiment-bar-container { margin-bottom: 12px; }
+
+    .sentiment-bar {
+      display: flex;
+      height: 8px;
+      border-radius: 4px;
+      overflow: hidden;
+      background: var(--canvas-alt);
+    }
+
+    .sentiment-bar-seg {
+      height: 100%;
+      transition: width 0.4s ease;
+    }
+
+    .sentiment-bar-seg.mentorship { background: var(--teal); }
+    .sentiment-bar-seg.constructive { background: var(--blue); }
+    .sentiment-bar-seg.pedantic { background: var(--amber); }
+    .sentiment-bar-seg.blocking { background: var(--red); }
+
+    .sentiment-legend {
+      display: flex;
+      gap: 14px;
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+
+    .sentiment-legend-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      color: var(--text-tertiary);
+    }
+
+    .sentiment-legend-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    .sentiment-quotes {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .sentiment-quote {
+      display: flex;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: var(--canvas-alt);
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      line-height: 1.5;
+      border-left: 3px solid var(--border);
+    }
+
+    .sentiment-quote.mentorship { border-left-color: var(--teal); }
+    .sentiment-quote.constructive { border-left-color: var(--blue); }
+    .sentiment-quote.pedantic { border-left-color: var(--amber); }
+    .sentiment-quote.blocking { border-left-color: var(--red); }
+
+    .sentiment-quote-text {
+      flex: 1;
+      font-style: italic;
+    }
+
+    .sentiment-quote-link {
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      color: var(--teal);
+      white-space: nowrap;
+      flex-shrink: 0;
+      text-decoration: none;
+      align-self: flex-start;
+      margin-top: 1px;
+    }
+
+    .sentiment-quote-link:hover { text-decoration: underline; }
+
+    /* ── Context Blindspot Flags ──────────────────────── */
+    .blindspot-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .blindspot-card {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 16px 20px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      transition: all 0.2s;
+      background: var(--canvas);
+    }
+
+    .blindspot-card.unacked {
+      border-color: var(--amber);
+      animation: amber-glow 2.5s ease-in-out infinite;
+    }
+
+    @keyframes amber-glow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245,166,35,0); }
+      50% { box-shadow: 0 0 0 4px rgba(245,166,35,0.12); }
+    }
+
+    .blindspot-card.acked {
+      border-color: var(--border);
+      opacity: 0.65;
+      animation: none;
+    }
+
+    .blindspot-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.14rem;
+      flex-shrink: 0;
+    }
+
+    .blindspot-icon.unacked { background: var(--amber-dim); }
+    .blindspot-icon.acked { background: var(--canvas-alt); }
+
+    .blindspot-info { flex: 1; min-width: 0; }
+
+    .blindspot-dev {
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .blindspot-drop {
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      color: var(--amber);
+      font-weight: 600;
+      margin-left: 8px;
+    }
+
+    .blindspot-cause {
+      font-size: 0.79rem;
+      color: var(--text-secondary);
+      margin-top: 3px;
+    }
+
+    .blindspot-ack-btn {
+      font-family: var(--font-sans);
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 6px 14px;
+      border: 1px solid var(--amber);
+      border-radius: 5px;
+      background: var(--canvas);
+      color: var(--amber);
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .blindspot-ack-btn:hover { background: var(--amber-dim); }
+
+    .blindspot-ack-btn.acked {
+      border-color: var(--border);
+      color: var(--text-tertiary);
+      cursor: default;
+      pointer-events: none;
+    }
+
+    .blindspot-ai-tag {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      color: var(--teal);
+      margin-top: 4px;
+      opacity: 0.7;
+    }
+
+    /* ── Two-column grid ──────────────────────────────── */
+    .grid-2col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+    }
+
+    /* ── Responsive ────────────────────────────────────── */
+    @media (max-width: 1200px) {
+      .content-wrapper { grid-template-columns: 1fr; }
+      .ai-panel {
+        position: static;
+        height: auto;
+        border-left: none;
+        border-top: 1px solid var(--border);
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 0 24px;
+        padding: 20px 32px;
+      }
+      .ai-panel-title { grid-column: 1 / -1; }
+      .ai-timestamp { grid-column: 1 / -1; }
+    }
+
+    @media (max-width: 900px) {
+      .grid-2col { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 768px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .sidebar-toggle { display: flex; }
+      .sidebar-overlay.open { display: block; }
+      .main { margin-left: 0; }
+      .topbar { padding: 16px 20px; padding-left: 60px; }
+      .content { padding: 20px 16px 40px; }
+    }
+
+    .ollama-status {
+      font-size: 0.71rem;
+      font-family: var(--font-mono);
+      padding: 4px 10px;
+      border-radius: 20px;
+      margin-left: 8px;
+      transition: all 0.3s;
+    }
+    .ollama-status.connected { color: var(--teal); background: var(--teal-dim); }
+    .ollama-status.disconnected { color: var(--red); background: var(--red-dim); }
+    .ollama-status.checking { color: var(--text-tertiary); background: var(--canvas-alt); }
+
+    /* AI streaming output */
+    .brag-ai-output {
+      font-family: var(--font-sans);
+      font-size: 0.86rem;
+      line-height: 1.7;
+      color: var(--text-primary);
+      padding: 20px 24px;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+
+    .brag-ai-output h1, .brag-ai-output h2, .brag-ai-output h3 {
+      margin: 16px 0 8px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .brag-ai-output h2 { font-size: 1rem; }
+    .brag-ai-output h3 { font-size: 0.93rem; }
+    .brag-ai-output strong { font-weight: 600; }
+    .brag-ai-output ul, .brag-ai-output ol { padding-left: 20px; margin: 8px 0; }
+    .brag-ai-output li { margin: 4px 0; }
+    .brag-ai-output p { margin: 8px 0; }
+
+    .brag-ai-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.71rem;
+      color: var(--teal);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 6px 12px;
+      background: var(--teal-dim);
+      border-radius: 4px;
+      margin: 16px 24px 0;
+    }
+
+    .brag-toggle-btn {
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--canvas);
+  color: var(--text-secondary);
+  cursor: pointer;
+  margin-left: 8px;
+}
+.brag-toggle-btn[data-thinking="true"] {
+  background: var(--teal-dim);
+  color: var(--teal);
+  border-color: var(--teal);
+}
+.ai-think {
+  font-family: var(--font-mono);
+  font-size: 0.79rem;
+  color: var(--text-tertiary);
+  background: var(--canvas-alt);
+  padding: 12px;
+  border-left: 3px solid var(--border);
+  margin-bottom: 16px;
+  border-radius: 4px;
+}
+.streaming-cursor {
+      display: inline-block;
+      width: 2px;
+      height: 1em;
+      background: var(--teal);
+      margin-left: 2px;
+      animation: cursorBlink 0.8s ease infinite;
+      vertical-align: text-bottom;
+    }
+
+    @keyframes cursorBlink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <h1>EngineerPulse</h1>
+      <span>AI Insights</span>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="index.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        Dashboard
+      </a>
+      <a href="pipelines.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        Pipelines
+      </a>
+      <a href="impact.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+        Impact Matrix
+      </a>
+      <a href="team.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Team
+      </a>
+      <div class="sidebar-section-label">Analysis</div>
+      <a href="analyze.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M10 12l2 2 4-4"/></svg>
+        Repo Analyzer
+      </a>
+      <a href="reports.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Report Hub
+      </a>
+      <div class="sidebar-section-label">Sources</div>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+        GitHub
+      </a>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        Jira
+      </a>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        CI/CD
+      </a>
+      <div class="sidebar-section-label">AI Layer (Active)</div>
+      <a href="#" class="active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+        Brag Documents
+      </a>
+      <a href="#sentiment-section">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        PR Sentiment
+      </a>
+      <a href="#blindspot-section">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        Blindspot Flags
+      </a>
+      <a href="console.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        Review Console
+      </a>
+      <div class="sidebar-section-label">Settings</div>
+      <a href="config.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Configuration
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      Phase 3 — AI Layer<br>
+      <span class="version">v0.3.0-alpha</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div class="topbar-left">
+        <h2>AI Insights</h2>
+        <p>RAG Pipeline · Full source attribution · Human-in-the-loop</p>
+      </div>
+      <div class="topbar-right">
+        <span class="phase-badge">Phase 3</span>
+        <span class="ollama-status" id="ollamaStatus" title="Checking Ollama...">● Checking...</span>
+      </div>
+    </div>
+
+    <div class="content-wrapper">
+      <div class="content">
+
+        <!-- ═══ Quarterly Brag Document Generator ═══ -->
+        <section>
+          <div class="section-header">Quarterly Brag Document Generator</div>
+          <div class="brag-controls">
+            <select class="brag-select" id="bragDev">
+              <option value="">Select developer…</option>
+              <option value="eng-a3f9">eng-a3f9</option>
+              <option value="eng-b72c">eng-b72c</option>
+              <option value="eng-d4e1">eng-d4e1</option>
+              <option value="eng-f08a">eng-f08a</option>
+              <option value="eng-c5b3">eng-c5b3</option>
+              <option value="eng-e917">eng-e917</option>
+              <option value="eng-8a2d">eng-8a2d</option>
+              <option value="eng-1fc6">eng-1fc6</option>
+            </select>
+            <select class="brag-select" id="bragQuarter">
+              <option value="Q2-2026" selected>Q2 2026</option>
+              <option value="Q1-2026">Q1 2026</option>
+              <option value="Q4-2025">Q4 2025</option>
+            </select>
+            <select class="brag-select" id="bragModel">
+              <option value="mock">Mock Data (Instant)</option>
+              <option value="qwen3.5:9b">Ollama: qwen3.5:9b</option>
+              <option value="qwen3.6:27b">Ollama: qwen3.6:27b</option>
+              <option value="qwen2.5-coder:latest">Ollama: qwen2.5-coder</option>
+              <option value="qwen3.5:4b">Ollama: qwen3.5:4b (fast)</option>
+            </select>
+            <button class="brag-toggle-btn" id="bragThinkingToggle" data-thinking="false" onclick="this.dataset.thinking = this.dataset.thinking === 'true' ? 'false' : 'true'; this.textContent = 'Thinking: ' + (this.dataset.thinking === 'true' ? 'ON' : 'OFF')">Thinking: OFF</button>
+            <button class="brag-generate-btn" id="bragGenerateBtn">Generate Report</button>
+          </div>
+
+          <div class="brag-loading" id="bragLoading">
+            <div class="spinner"></div>
+            <div class="brag-loading-text">Generating impact report…</div>
+            <div class="brag-loading-sub">Querying RAG pipeline · Matching citations</div>
+          </div>
+
+          <div class="brag-doc" id="bragDoc">
+            <div class="brag-doc-actions" id="bragActions">
+              <button class="brag-accept-btn" id="bragAcceptBtn">✓ Accept Draft</button>
+              <button class="brag-edit-btn" id="bragEditBtn">Edit in Place</button>
+              <div class="brag-action-warning" id="bragWarning">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                Review sources before accepting.
+              </div>
+              <div class="brag-action-status" id="bragStatus">Draft · Not accepted</div>
+            </div>
+            <div id="bragSections"></div>
+          </div>
+        </section>
+
+        <!-- ═══ PR Sentiment Analyzer + Blindspot Flags ═══ -->
+        <div class="grid-2col">
+          <section id="sentiment-section">
+            <div class="section-header">PR Sentiment Analyzer</div>
+            <div class="sentiment-feed" id="sentimentFeed"></div>
+          </section>
+
+          <section id="blindspot-section">
+            <div class="section-header">Context Blindspot Flags</div>
+            <div class="blindspot-list" id="blindspotList"></div>
+          </section>
+        </div>
+
+      </div>
+
+      <!-- ═══ AI Confidence Panel ═══ -->
+      <div class="ai-panel">
+        <div class="ai-panel-title"><div class="ai-dot"></div> AI Pipeline Health</div>
+
+        <div class="ai-stat">
+          <div class="ai-stat-label">High Confidence Dossiers</div>
+          <div class="ai-stat-value" style="color: var(--teal);">78%</div>
+          <div class="ai-stat-sub">6 of 8 developers</div>
+        </div>
+
+        <div class="ai-stat">
+          <div class="ai-stat-label">Requiring Manager Review</div>
+          <div class="ai-stat-value" style="color: var(--amber);">22%</div>
+          <div class="ai-stat-sub">2 dossiers flagged</div>
+        </div>
+
+        <div class="ai-stat">
+          <div class="ai-stat-label">Hallucination Flags</div>
+          <div class="ai-stat-value" style="color: var(--red);">3</div>
+          <div class="ai-stat-sub">Citations missing or broken</div>
+          <div class="ai-hallucination-flag">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+            eng-e917 · Q2 · 1 broken ref
+          </div>
+          <div class="ai-hallucination-flag">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+            eng-1fc6 · Q2 · 2 missing cites
+          </div>
+        </div>
+
+        <div class="ai-stat">
+          <div class="ai-stat-label">Citation Coverage</div>
+          <div class="ai-stat-value" style="color: var(--text-primary);">94.2%</div>
+          <div class="ai-stat-sub">Claims with valid sources</div>
+        </div>
+
+        <div class="ai-stat">
+          <div class="ai-stat-label">RAG Retrieval Latency</div>
+          <div class="ai-stat-value" style="color: var(--text-primary);">1.3s</div>
+          <div class="ai-stat-sub">p95 across 8 dossiers</div>
+        </div>
+
+        <div class="ai-timestamp">
+          Last pipeline run<br>
+          <span style="font-weight:500; color: var(--text-secondary);">2026-06-24T05:42:18Z</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // ═══════════════════════════════════════════════════════
+    // Mock Data
+    // ═══════════════════════════════════════════════════════
+
+    const BRAG_DATA = {
+      'eng-a3f9': {
+        sections: [
+          {
+            title: 'Business Value Delivered',
+            confidence: 'high',
+            text: 'Delivered the rate limiter middleware that reduced API abuse incidents by 62% within the first week of deployment. Refactored the auth token flow, unblocking the SSO integration that three downstream teams were waiting on. Migrated the configuration schema to support multi-region deployments — a prerequisite for the APAC launch in Q3.',
+            sourceCount: 4,
+            sources: [
+              { type: 'pr', ref: 'PR #1247', desc: 'Add rate limiter middleware — merged Jun 14' },
+              { type: 'pr', ref: 'PR #1231', desc: 'Refactor auth token flow — merged Jun 8' },
+              { type: 'jira', ref: 'PLAT-892', desc: 'SSO integration unblocked — resolved Jun 12' },
+              { type: 'commit', ref: 'a3f9e7c', desc: 'Config schema migration — 50 AST changes' },
+            ],
+          },
+          {
+            title: 'Architectural Decisions',
+            confidence: 'high',
+            text: 'Chose a sliding window algorithm for rate limiting over token bucket — decision documented in ADR-047. The sliding window approach provides more predictable behavior under burst traffic patterns. Also introduced a shared validation library extracted from three separate services, reducing cross-service logic duplication by an estimated 34%.',
+            sourceCount: 3,
+            sources: [
+              { type: 'pr', ref: 'PR #1247', desc: 'Rate limiter implementation — ADR-047 linked' },
+              { type: 'pr', ref: 'PR #1252', desc: 'Extract shared validation lib — 134 AST changes' },
+              { type: 'commit', ref: 'b8e2d1f', desc: 'ADR-047 committed to docs/decisions/' },
+            ],
+          },
+          {
+            title: 'Team Unblocking Moments',
+            confidence: 'medium',
+            text: 'Unblocked the frontend team\'s SSO work by completing the auth refactor two days ahead of schedule. Provided code review on 14 PRs across platform and infrastructure — the highest review count on the team this sprint. Identified and fixed a race condition in the cache layer that was causing intermittent test failures for two other engineers.',
+            sourceCount: 3,
+            sources: [
+              { type: 'pr', ref: 'PR #1231', desc: 'Auth refactor — closed 2d before sprint end' },
+              { type: 'pr', ref: 'PR #1260', desc: 'Fix cache race condition — unblocked eng-b72c, eng-c5b3' },
+              { type: 'jira', ref: 'PLAT-901', desc: 'Review activity: 14 PRs reviewed (system-tracked)' },
+            ],
+          },
+          {
+            title: 'Context Flags',
+            confidence: 'high',
+            text: 'No on-call rotation this quarter. No blocked sprints detected. Consistent velocity across all 6 sprint cycles.',
+            sourceCount: 1,
+            sources: [
+              { type: 'jira', ref: 'PLAT-SPRINT-24', desc: 'Sprint velocity: 19, 21, 22, 20, 21, 21 SP' },
+            ],
+          },
+        ],
+      },
+      'eng-b72c': {
+        sections: [
+          {
+            title: 'Business Value Delivered',
+            confidence: 'medium',
+            text: 'Built the primary dashboard chart component used across all analytics views. Fixed a critical tooltip z-index issue that was hiding data from users on the executive dashboard. Refactored sidebar state management to support the upcoming multi-workspace feature.',
+            sourceCount: 3,
+            sources: [
+              { type: 'pr', ref: 'PR #483', desc: 'Dashboard chart component — 94 AST changes' },
+              { type: 'pr', ref: 'PR #491', desc: 'Fix tooltip z-index — hotfix, merged same day' },
+              { type: 'jira', ref: 'FE-334', desc: 'Sidebar refactor — linked to multi-workspace epic' },
+            ],
+          },
+          {
+            title: 'Architectural Decisions',
+            confidence: 'medium',
+            text: 'Selected Chart.js over D3 for the dashboard component — rationale: faster time-to-ship with acceptable customization ceiling for Phase 1. Complexity delta of +8 reflects the new charting abstraction layer, expected to decrease as components stabilize.',
+            sourceCount: 2,
+            sources: [
+              { type: 'pr', ref: 'PR #483', desc: 'Chart component — ADR comment thread' },
+              { type: 'commit', ref: 'c4f91e2', desc: 'Charting abstraction layer — 67 AST changes' },
+            ],
+          },
+          {
+            title: 'Team Unblocking Moments',
+            confidence: 'low',
+            text: 'Reviewed 9 PRs this sprint. Provided a working prototype of the chart component that the design team used for stakeholder demos. Pair-programmed with eng-1fc6 on animation performance issues.',
+            sourceCount: 2,
+            sources: [
+              { type: 'jira', ref: 'FE-SPRINT-12', desc: 'Review count: 9 PRs (system-tracked)' },
+              { type: 'pr', ref: 'PR #501', desc: 'Pair session commit with eng-1fc6 — co-authored' },
+            ],
+          },
+          {
+            title: 'Context Flags',
+            confidence: 'high',
+            text: 'No on-call rotation. Sprint 24-11 showed 30% velocity dip — traced to dependency on delayed design specs, not effort reduction.',
+            sourceCount: 2,
+            sources: [
+              { type: 'jira', ref: 'FE-SPRINT-11', desc: 'Velocity: 11 SP (vs 18 avg) — design blocker noted' },
+              { type: 'jira', ref: 'FE-341', desc: 'Blocked: Awaiting final design specs — 4 day delay' },
+            ],
+          },
+        ],
+      },
+      'eng-d4e1': {
+        sections: [
+          {
+            title: 'Business Value Delivered',
+            confidence: 'high',
+            text: 'Rewrote the query optimizer, achieving a 3.1x improvement in p95 query latency for the metrics API — directly impacting dashboard load times for all users. Extracted a shared validation library that eliminated 340+ duplicate logic paths across three services. Added a comprehensive integration test suite that caught two regressions before they reached staging.',
+            sourceCount: 5,
+            sources: [
+              { type: 'pr', ref: 'PR #782', desc: 'Rewrite query optimizer — 201 AST changes, -24 complexity' },
+              { type: 'pr', ref: 'PR #791', desc: 'Extract shared validation lib — 134 AST changes' },
+              { type: 'commit', ref: 'd4e1f3a', desc: 'Integration test suite — 14 new test files' },
+              { type: 'jira', ref: 'PLAT-870', desc: 'Latency improvement validated: 3.1x p95 reduction' },
+              { type: 'jira', ref: 'PLAT-878', desc: 'Two pre-staging regressions caught by new tests' },
+            ],
+          },
+          {
+            title: 'Architectural Decisions',
+            confidence: 'high',
+            text: 'Redesigned the query planner to use a cost-based optimizer pattern instead of rule-based rewriting. Reduced overall codebase complexity by 24 points — the largest single-sprint simplification this quarter. Decision documented in ADR-051.',
+            sourceCount: 2,
+            sources: [
+              { type: 'pr', ref: 'PR #782', desc: 'Query optimizer — ADR-051 linked in description' },
+              { type: 'commit', ref: 'e2b9c7d', desc: 'ADR-051: Cost-based vs rule-based query planning' },
+            ],
+          },
+          {
+            title: 'Team Unblocking Moments',
+            confidence: 'high',
+            text: 'Reviewed 18 PRs — highest on the team. The validation library unblocked eng-a3f9 and eng-e917 from duplicating validation logic in their respective services. Simplified the error handler chain, removing a known pain point that three engineers had flagged in retros.',
+            sourceCount: 3,
+            sources: [
+              { type: 'jira', ref: 'PLAT-SPRINT-24', desc: 'Review count: 18 PRs (system-tracked)' },
+              { type: 'pr', ref: 'PR #791', desc: 'Validation lib — unblocked PLAT-892, PLAT-895' },
+              { type: 'pr', ref: 'PR #799', desc: 'Simplify error handler — retro item RETRO-24-3' },
+            ],
+          },
+          {
+            title: 'Context Flags',
+            confidence: 'high',
+            text: 'No on-call rotation. No blocked sprints. Velocity trend: consistently increasing across the quarter.',
+            sourceCount: 1,
+            sources: [
+              { type: 'jira', ref: 'PLAT-SPRINT-Q2', desc: 'Velocity trend: 20, 22, 23, 24, 25, 26 SP' },
+            ],
+          },
+        ],
+      },
+      'eng-f08a': {
+        sections: [
+          {
+            title: 'Business Value Delivered',
+            confidence: 'medium',
+            text: 'Deployed monitoring sidecar that provides real-time observability for 12 production services. Patched TLS certificate rotation — preventing a potential outage that would have affected all HTTPS endpoints.',
+            sourceCount: 2,
+            sources: [
+              { type: 'pr', ref: 'PR #204', desc: 'Add monitoring sidecar — 43 AST changes' },
+              { type: 'pr', ref: 'PR #209', desc: 'Patch TLS cert rotation — P1 prevention' },
+            ],
+          },
+          {
+            title: 'Architectural Decisions',
+            confidence: 'medium',
+            text: 'Chose sidecar pattern over agent-based monitoring — lower blast radius, easier rollback. Complexity delta of +15 reflects new monitoring infrastructure; expected to stabilize as sidecar config templates mature.',
+            sourceCount: 1,
+            sources: [
+              { type: 'pr', ref: 'PR #204', desc: 'Sidecar pattern decision — comment thread' },
+            ],
+          },
+          {
+            title: 'Team Unblocking Moments',
+            confidence: 'low',
+            text: 'Reviewed 4 PRs this sprint. Lower review count attributed to on-call incident load. Provided incident post-mortem documentation that informed the SRE team\'s Q3 reliability roadmap.',
+            sourceCount: 2,
+            sources: [
+              { type: 'jira', ref: 'INFRA-SPRINT-24', desc: 'Review count: 4 PRs (system-tracked)' },
+              { type: 'jira', ref: 'INC-4821-PM', desc: 'Post-mortem: DNS failover — published Jun 18' },
+            ],
+          },
+          {
+            title: 'Context Flags',
+            confidence: 'high',
+            text: 'On-call for 2 of 6 sprints this quarter. Handled 14 incidents total including 2 P1s. Velocity metrics should be evaluated with on-call context — 62% of sprint capacity was consumed by incident response.',
+            sourceCount: 3,
+            sources: [
+              { type: 'jira', ref: 'INC-4821', desc: 'P1 — DNS failover escalation — 8h response' },
+              { type: 'jira', ref: 'INC-4833', desc: 'P2 — Certificate expiry alert — 3h response' },
+              { type: 'jira', ref: 'ONCALL-Q2', desc: 'On-call schedule: Sprint 24-11, 24-12' },
+            ],
+          },
+        ],
+      },
+    };
+
+    // Default fallback for devs without detailed data
+    const DEFAULT_BRAG = {
+      sections: [
+        {
+          title: 'Business Value Delivered',
+          confidence: 'medium',
+          text: 'Contributed to sprint deliverables with consistent output across the quarter. Specific impact metrics are being correlated from PR and Jira data.',
+          sourceCount: 2,
+          sources: [
+            { type: 'jira', ref: 'SPRINT-Q2', desc: 'Sprint completion data — auto-aggregated' },
+            { type: 'pr', ref: 'Multiple', desc: 'PR merge history — 6 sprints aggregated' },
+          ],
+        },
+        {
+          title: 'Architectural Decisions',
+          confidence: 'low',
+          text: 'No formal ADRs detected this quarter. Code changes show iterative feature work without major architectural shifts. Consider documenting key decisions in the ADR repository.',
+          sourceCount: 1,
+          sources: [
+            { type: 'commit', ref: 'Various', desc: 'Commit history scan — no ADR references found' },
+          ],
+        },
+        {
+          title: 'Team Unblocking Moments',
+          confidence: 'low',
+          text: 'Review activity and unblocking patterns are being analyzed. Preliminary data suggests standard collaboration patterns.',
+          sourceCount: 1,
+          sources: [
+            { type: 'jira', ref: 'SPRINT-Q2', desc: 'Review and collaboration metrics — auto-tracked' },
+          ],
+        },
+        {
+          title: 'Context Flags',
+          confidence: 'high',
+          text: 'No on-call rotation detected. No blocked sprints flagged. Standard operating conditions.',
+          sourceCount: 1,
+          sources: [
+            { type: 'jira', ref: 'ONCALL-Q2', desc: 'On-call schedule — not assigned this quarter' },
+          ],
+        },
+      ],
+    };
+
+    const SENTIMENT_DATA = [
+      {
+        title: 'Rewrite query optimizer',
+        dev: 'eng-d4e1',
+        mentorship: 45, constructive: 40, pedantic: 10, blocking: 5,
+        quotes: [
+          { type: 'mentorship', text: '"Nice approach using cost-based optimization here. For future reference, check how Postgres does this in their planner — similar tradeoffs."', link: 'PR #782 · comment #4' },
+          { type: 'constructive', text: '"Consider adding a benchmark suite so we can track regression. The 3.1x number is great but we need to protect it."', link: 'PR #782 · comment #7' },
+        ],
+      },
+      {
+        title: 'Dashboard chart component',
+        dev: 'eng-b72c',
+        mentorship: 20, constructive: 35, pedantic: 30, blocking: 15,
+        quotes: [
+          { type: 'pedantic', text: '"This variable name should follow our camelCase convention per style guide section 4.2. Also line 47 has a trailing space."', link: 'PR #483 · comment #2' },
+          { type: 'blocking', text: '"This approach won\'t scale past 10k data points. Need to discuss alternatives before merging — blocking until we align on the rendering strategy."', link: 'PR #483 · comment #9' },
+        ],
+      },
+      {
+        title: 'Accessible modal component',
+        dev: 'eng-c5b3',
+        mentorship: 55, constructive: 35, pedantic: 5, blocking: 5,
+        quotes: [
+          { type: 'mentorship', text: '"Great use of focus trap here. One pattern I\'ve seen work well is saving the previously focused element on open and restoring it on close — want me to pair on this?"', link: 'PR #312 · comment #3' },
+          { type: 'constructive', text: '"The ARIA live region works but consider using role=alertdialog for destructive actions. Better screen reader announcement."', link: 'PR #312 · comment #6' },
+        ],
+      },
+      {
+        title: 'Event sourcing prototype',
+        dev: 'eng-e917',
+        mentorship: 10, constructive: 25, pedantic: 15, blocking: 50,
+        quotes: [
+          { type: 'blocking', text: '"This introduces eventual consistency across three services without a documented rollback strategy. Cannot approve without a failure mode analysis."', link: 'PR #671 · comment #1' },
+          { type: 'constructive', text: '"The saga pattern implementation is solid. Can we add compensating transactions for the payment flow? That\'s our highest-risk path."', link: 'PR #671 · comment #5' },
+        ],
+      },
+      {
+        title: 'Consolidate deploy scripts',
+        dev: 'eng-8a2d',
+        mentorship: 30, constructive: 55, pedantic: 10, blocking: 5,
+        quotes: [
+          { type: 'constructive', text: '"Merging these three scripts eliminates the drift we keep hitting. Can you add a dry-run flag so we can validate in staging first?"', link: 'PR #158 · comment #2' },
+          { type: 'mentorship', text: '"This is exactly what the team needed. The legacy provisioner removal alone saves us 20 min per deploy. Well scoped PR."', link: 'PR #158 · comment #4' },
+        ],
+      },
+    ];
+
+    const BLINDSPOT_DATA = [
+      {
+        dev: 'eng-f08a',
+        drop: 58,
+        cause: '14 on-call incidents this sprint · 2 P1 escalations consumed 62% of sprint capacity',
+        acked: false,
+      },
+      {
+        dev: 'eng-1fc6',
+        drop: 34,
+        cause: 'Blocked on 3 external dependencies · Design specs delayed 4 days · Safari-specific bug investigation',
+        acked: false,
+      },
+      {
+        dev: 'eng-b72c',
+        drop: 22,
+        cause: 'Blocked on delayed design specs for 4 days in Sprint 24-11 · Not flagged as effort issue',
+        acked: true,
+      },
+    ];
+
+    // ═══════════════════════════════════════════════════════
+    // Brag Document Generator
+    // ═══════════════════════════════════════════════════════
+
+    let sourcesReviewed = new Set();
+    let docAccepted = false;
+
+    document.getElementById('bragGenerateBtn').addEventListener('click', () => {
+      const dev = document.getElementById('bragDev').value;
+      if (!dev) return;
+      const model = document.getElementById('bragModel').value;
+
+      sourcesReviewed = new Set();
+      docAccepted = false;
+
+      document.getElementById('bragDoc').classList.remove('visible');
+      document.getElementById('bragLoading').classList.add('visible');
+      document.getElementById('bragWarning').classList.remove('visible');
+
+      if (model === 'mock') {
+        // Use existing mock data
+        setTimeout(() => {
+          document.getElementById('bragLoading').classList.remove('visible');
+          renderBragDoc(dev);
+        }, 1500);
+      } else {
+        // Call Ollama via backend
+        generateBragDocAI(dev, model);
+      }
+    });
+
+    function renderBragDoc(devId) {
+      const data = BRAG_DATA[devId] || DEFAULT_BRAG;
+      const container = document.getElementById('bragSections');
+      const totalSections = data.sections.length;
+
+      container.innerHTML = data.sections.map((sec, i) => `
+        <div class="brag-section" data-section="${i}">
+          <div class="brag-section-head">
+            <span class="brag-section-title">${sec.title}</span>
+            <span class="confidence-badge ${sec.confidence}">${sec.confidence}</span>
+            <span class="ai-tag">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+              AI generated · ${sec.sourceCount} source${sec.sourceCount !== 1 ? 's' : ''}
+            </span>
+          </div>
+          <p class="brag-text">${sec.text}</p>
+          <button class="sources-toggle" data-section="${i}" onclick="toggleSources(${i})">
+            <span class="arrow">▶</span>
+            Sources (${sec.sourceCount})
+          </button>
+          <div class="sources-list" id="sources-${i}">
+            ${sec.sources.map(s => `
+              <div class="source-item">
+                <span class="source-type ${s.type}">${s.type}</span>
+                <span class="source-ref">${s.ref}</span>
+                <span>${s.desc}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+
+      // Reset UI
+      const acceptBtn = document.getElementById('bragAcceptBtn');
+      acceptBtn.textContent = '✓ Accept Draft';
+      acceptBtn.classList.remove('accepted');
+      document.getElementById('bragStatus').textContent = 'Draft · Not accepted';
+      document.getElementById('bragStatus').classList.remove('accepted-text');
+      document.getElementById('bragDoc').classList.add('visible');
+    }
+
+    // ═══════════════════════════════════════════════════════
+    // Ollama AI Integration
+    // ═══════════════════════════════════════════════════════
+
+    async function checkOllamaStatus() {
+      const el = document.getElementById('ollamaStatus');
+      el.className = 'ollama-status checking';
+      el.textContent = '● Checking...';
+      try {
+        const res = await fetch('http://localhost:3000/api/health');
+        const data = await res.json();
+        if (data.ollama) {
+          el.className = 'ollama-status connected';
+          el.textContent = '● Ollama Connected';
+          el.title = 'Ollama is running and accessible';
+        } else {
+          el.className = 'ollama-status disconnected';
+          el.textContent = '● Ollama Offline';
+          el.title = 'Ollama server not reachable';
+        }
+      } catch {
+        el.className = 'ollama-status disconnected';
+        el.textContent = '● Backend Offline';
+        el.title = 'Backend server at localhost:3000 not reachable';
+      }
+    }
+
+    function simpleMarkdown(text) {
+      // Very basic markdown to HTML converter
+      return text
+        .replace(/<think>/g, '<div class="ai-think"><strong>🤔 Thinking...</strong><br>')
+        .replace(/<\/think>/g, '</div>')
+        .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+        .replace(/^## (.+)$/gm, '<h2>$1</h2>')
+        .replace(/^# (.+)$/gm, '<h1>$1</h1>')
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.+?)\*/g, '<em>$1</em>')
+        .replace(/^- (.+)$/gm, '<li>$1</li>')
+        .replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>')
+        .replace(/\n\n/g, '</p><p>')
+        .replace(/^(?!<[hulo])/gm, '')
+        .replace(/\n/g, '<br>');
+    }
+
+    async function generateBragDocAI(devId, model) {
+      const devData = BRAG_DATA[devId] || DEFAULT_BRAG;
+
+      // Build developer context from the mock data
+      const devContext = {
+        name: devId,
+        role: 'Software Engineer',
+        quarter: document.getElementById('bragQuarter').value,
+        prs: [],
+        commits: [],
+        reviews: [],
+        tickets: []
+      };
+
+      // Extract sources into structured data
+      devData.sections.forEach(sec => {
+        sec.sources.forEach(s => {
+          if (s.type === 'pr') devContext.prs.push({ ref: s.ref, description: s.desc });
+          else if (s.type === 'commit') devContext.commits.push({ ref: s.ref, description: s.desc });
+          else if (s.type === 'jira') devContext.tickets.push({ ref: s.ref, description: s.desc });
+        });
+        devContext.reviews.push({ section: sec.title, text: sec.text });
+      });
+
+      try {
+        const res = await fetch('http://localhost:3000/api/brag-doc', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ developer: devContext, model, thinking: document.getElementById('bragThinkingToggle').dataset.thinking === 'true' })
+        });
+
+        if (!res.ok) {
+          throw new Error(`Server returned ${res.status}`);
+        }
+
+        // Show the output container
+        document.getElementById('bragLoading').classList.remove('visible');
+        const container = document.getElementById('bragSections');
+        container.innerHTML = `
+          <div class="brag-ai-label">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+            </svg>
+            Live AI · ${model} · Streaming
+          </div>
+          <div class="brag-ai-output" id="bragAIOutput"><span class="streaming-cursor"></span></div>
+        `;
+        document.getElementById('bragDoc').classList.add('visible');
+
+        // Reset actions
+        const acceptBtn = document.getElementById('bragAcceptBtn');
+        acceptBtn.textContent = '✓ Accept Draft';
+        acceptBtn.classList.remove('accepted');
+        document.getElementById('bragStatus').textContent = 'AI Draft · Not accepted';
+        document.getElementById('bragStatus').classList.remove('accepted-text');
+
+        // Read the SSE stream
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let fullText = '';
+        const outputEl = document.getElementById('bragAIOutput');
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          const chunk = decoder.decode(value, { stream: true });
+          const lines = chunk.split('\n');
+
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              const data = line.slice(6).trim();
+              if (data === '[DONE]') continue;
+              try {
+                const parsed = JSON.parse(data);
+                const token = parsed.response || parsed.content || '';
+                fullText += token;
+                outputEl.innerHTML = simpleMarkdown(fullText) + '<span class="streaming-cursor"></span>';
+              } catch (e) {
+                // Skip malformed JSON chunks
+              }
+            }
+          }
+        }
+
+        // Remove cursor when done
+        outputEl.innerHTML = simpleMarkdown(fullText);
+
+      } catch (err) {
+        document.getElementById('bragLoading').classList.remove('visible');
+        const container = document.getElementById('bragSections');
+        container.innerHTML = `
+          <div style="padding: 24px; text-align: center; color: var(--red);">
+            <p style="font-weight: 600; margin-bottom: 8px;">Failed to connect to AI backend</p>
+            <p style="font-size: 0.79rem; color: var(--text-secondary);">${err.message}</p>
+            <p style="font-size: 0.71rem; color: var(--text-tertiary); margin-top: 12px;">Make sure the server is running: <code style="font-family: var(--font-mono);">npm run dev</code></p>
+          </div>
+        `;
+        document.getElementById('bragDoc').classList.add('visible');
+      }
+    }
+
+    function toggleSources(idx) {
+      const list = document.getElementById(`sources-${idx}`);
+      const btn = document.querySelector(`.sources-toggle[data-section="${idx}"]`);
+      const isOpen = list.classList.contains('visible');
+
+      if (isOpen) {
+        list.classList.remove('visible');
+        btn.classList.remove('expanded');
+      } else {
+        list.classList.add('visible');
+        btn.classList.add('expanded');
+        sourcesReviewed.add(idx);
+        // Clear warning if it was showing and now all are reviewed
+        checkSourcesCoverage();
+      }
+    }
+
+    function checkSourcesCoverage() {
+      const sectionCount = document.querySelectorAll('.brag-section').length;
+      const allReviewed = sourcesReviewed.size >= sectionCount;
+      if (allReviewed) {
+        document.getElementById('bragWarning').classList.remove('visible');
+      }
+    }
+
+    document.getElementById('bragAcceptBtn').addEventListener('click', () => {
+      if (docAccepted) return;
+
+      const sectionCount = document.querySelectorAll('.brag-section').length;
+      if (sourcesReviewed.size < sectionCount) {
+        document.getElementById('bragWarning').classList.add('visible');
+        return;
+      }
+
+      docAccepted = true;
+      const btn = document.getElementById('bragAcceptBtn');
+      btn.textContent = '✓ Accepted';
+      btn.classList.add('accepted');
+      document.getElementById('bragWarning').classList.remove('visible');
+      const status = document.getElementById('bragStatus');
+      status.textContent = 'Accepted · ' + new Date().toLocaleTimeString();
+      status.classList.add('accepted-text');
+    });
+
+    document.getElementById('bragEditBtn').addEventListener('click', () => {
+      const paragraphs = document.querySelectorAll('.brag-text');
+      paragraphs.forEach(p => {
+        if (p.contentEditable === 'true') {
+          p.contentEditable = 'false';
+          p.style.outline = '';
+          p.style.background = '';
+          p.style.padding = '';
+          p.style.borderRadius = '';
+        } else {
+          p.contentEditable = 'true';
+          p.style.outline = '1px dashed var(--teal)';
+          p.style.background = 'var(--teal-subtle)';
+          p.style.padding = '8px 10px';
+          p.style.borderRadius = '4px';
+          // Reset accepted state when editing
+          if (docAccepted) {
+            docAccepted = false;
+            const btn = document.getElementById('bragAcceptBtn');
+            btn.textContent = '✓ Accept Draft';
+            btn.classList.remove('accepted');
+            const status = document.getElementById('bragStatus');
+            status.textContent = 'Edited · Re-review required';
+            status.classList.remove('accepted-text');
+          }
+        }
+      });
+    });
+
+    // ═══════════════════════════════════════════════════════
+    // PR Sentiment Analyzer
+    // ═══════════════════════════════════════════════════════
+
+    function renderSentiment() {
+      const feed = document.getElementById('sentimentFeed');
+      feed.innerHTML = SENTIMENT_DATA.map(pr => `
+        <div class="sentiment-card">
+          <div class="sentiment-card-head">
+            <div>
+              <div class="sentiment-pr-title">${pr.title}</div>
+              <div class="sentiment-dev">${pr.dev}</div>
+            </div>
+            <span class="ai-tag">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+              AI generated · ${pr.quotes.length} sources
+            </span>
+          </div>
+          <div class="sentiment-bar-container">
+            <div class="sentiment-bar">
+              <div class="sentiment-bar-seg mentorship" style="width:${pr.mentorship}%"></div>
+              <div class="sentiment-bar-seg constructive" style="width:${pr.constructive}%"></div>
+              <div class="sentiment-bar-seg pedantic" style="width:${pr.pedantic}%"></div>
+              <div class="sentiment-bar-seg blocking" style="width:${pr.blocking}%"></div>
+            </div>
+            <div class="sentiment-legend">
+              <span class="sentiment-legend-item"><span class="sentiment-legend-dot" style="background:var(--teal)"></span> Mentorship ${pr.mentorship}%</span>
+              <span class="sentiment-legend-item"><span class="sentiment-legend-dot" style="background:var(--blue)"></span> Constructive ${pr.constructive}%</span>
+              <span class="sentiment-legend-item"><span class="sentiment-legend-dot" style="background:var(--amber)"></span> Pedantic ${pr.pedantic}%</span>
+              <span class="sentiment-legend-item"><span class="sentiment-legend-dot" style="background:var(--red)"></span> Blocking ${pr.blocking}%</span>
+            </div>
+          </div>
+          <div class="sentiment-quotes">
+            ${pr.quotes.map(q => `
+              <div class="sentiment-quote ${q.type}">
+                <span class="sentiment-quote-text">${q.text}</span>
+                <a href="#" class="sentiment-quote-link">${q.link}</a>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // ═══════════════════════════════════════════════════════
+    // Context Blindspot Flags
+    // ═══════════════════════════════════════════════════════
+
+    function renderBlindspots() {
+      const list = document.getElementById('blindspotList');
+      list.innerHTML = BLINDSPOT_DATA.map((flag, i) => `
+        <div class="blindspot-card ${flag.acked ? 'acked' : 'unacked'}" id="blindspot-${i}">
+          <div class="blindspot-icon ${flag.acked ? 'acked' : 'unacked'}">${flag.acked ? '✓' : '⚠'}</div>
+          <div class="blindspot-info">
+            <div>
+              <span class="blindspot-dev">${flag.dev}</span>
+              <span class="blindspot-drop">▼ ${flag.drop}% velocity</span>
+            </div>
+            <div class="blindspot-cause">${flag.cause}</div>
+            <div class="blindspot-ai-tag">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+              AI detected · Systemic cause identified
+            </div>
+          </div>
+          <button class="blindspot-ack-btn ${flag.acked ? 'acked' : ''}" onclick="ackBlindspot(${i})">${flag.acked ? 'Acknowledged' : 'Acknowledge'}</button>
+        </div>
+      `).join('');
+    }
+
+    function ackBlindspot(idx) {
+      BLINDSPOT_DATA[idx].acked = true;
+      const card = document.getElementById(`blindspot-${idx}`);
+      card.classList.remove('unacked');
+      card.classList.add('acked');
+      card.querySelector('.blindspot-icon').classList.remove('unacked');
+      card.querySelector('.blindspot-icon').classList.add('acked');
+      card.querySelector('.blindspot-icon').textContent = '✓';
+      const btn = card.querySelector('.blindspot-ack-btn');
+      btn.textContent = 'Acknowledged';
+      btn.classList.add('acked');
+    }
+
+    // ═══════════════════════════════════════════════════════
+    // Sidebar Toggle
+    // ═══════════════════════════════════════════════════════
+
+    const sidebar = document.getElementById('sidebar');
+    const overlay = document.getElementById('sidebarOverlay');
+    const toggle = document.getElementById('sidebarToggle');
+
+    toggle.addEventListener('click', () => {
+      sidebar.classList.toggle('open');
+      overlay.classList.toggle('open');
+    });
+
+    overlay.addEventListener('click', () => {
+      sidebar.classList.remove('open');
+      overlay.classList.remove('open');
+    });
+
+    // ═══════════════════════════════════════════════════════
+    // Init
+    // ═══════════════════════════════════════════════════════
+
+    renderSentiment();
+    renderBlindspots();
+    checkOllamaStatus();
+    // Re-check every 30 seconds
+    setInterval(checkOllamaStatus, 30000);
+  </script>
+</body>
+</html>

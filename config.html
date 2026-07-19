@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EngineerPulse — Configuration</title>
+  <meta name="description" content="Engineering Intelligence Platform — Configuration & Settings for data source integrations, AI model tuning, alert thresholds, and access control.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    /* ── Reset & Base ─────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --sidebar: #0F1117;
+      --sidebar-hover: #1A1D27;
+      --sidebar-active: #242735;
+      --canvas: #FFFFFF;
+      --canvas-alt: #F7F8FA;
+      --teal: #00C9A7;
+      --teal-dim: rgba(0, 201, 167, 0.12);
+      --amber: #F5A623;
+      --amber-dim: rgba(245, 166, 35, 0.12);
+      --blue: #3B82F6;
+      --blue-dim: rgba(59, 130, 246, 0.12);
+      --purple: #8B5CF6;
+      --purple-dim: rgba(139, 92, 246, 0.12);
+      --red: #EF4444;
+      --red-dim: rgba(239, 68, 68, 0.12);
+      --text-primary: #111827;
+      --text-secondary: #6B7280;
+      --text-tertiary: #9CA3AF;
+      --border: #E5E7EB;
+      --sidebar-width: 240px;
+      --font-sans: 'Inter', -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+    }
+
+    html { font-size: 14px; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--canvas);
+      color: var(--text-primary);
+      display: flex;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Sidebar ──────────────────────────────────────── */
+    .sidebar {
+      width: var(--sidebar-width);
+      min-height: 100vh;
+      background: var(--sidebar);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 100;
+      transition: transform 0.25s ease;
+    }
+
+    .sidebar-brand {
+      padding: 24px 20px 20px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .sidebar-brand h1 {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #fff;
+    }
+
+    .sidebar-brand span {
+      display: block;
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+      margin-top: 2px;
+      font-weight: 400;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .sidebar-nav {
+      flex: 1;
+      padding: 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .sidebar-nav a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      color: rgba(255,255,255,0.55);
+      text-decoration: none;
+      font-size: 0.86rem;
+      font-weight: 500;
+      border-radius: 6px;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .sidebar-nav a:hover { background: var(--sidebar-hover); color: rgba(255,255,255,0.85); }
+    .sidebar-nav a.active { background: var(--sidebar-active); color: #fff; }
+
+    .sidebar-nav a svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      opacity: 0.6;
+    }
+
+    .sidebar-nav a.active svg { opacity: 1; }
+
+    .sidebar-section-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: rgba(255,255,255,0.25);
+      padding: 20px 12px 6px;
+      font-weight: 600;
+    }
+
+    .sidebar-footer {
+      padding: 16px 20px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      font-size: 0.71rem;
+      color: rgba(255,255,255,0.25);
+    }
+
+    .sidebar-footer .version {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+    }
+
+    /* ── Mobile sidebar toggle ────────────────────────── */
+    .sidebar-toggle {
+      display: none;
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 200;
+      background: var(--sidebar);
+      border: none;
+      color: #fff;
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sidebar-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      z-index: 90;
+    }
+
+    /* ── Main Content ─────────────────────────────────── */
+    .main {
+      margin-left: var(--sidebar-width);
+      flex: 1;
+      min-height: 100vh;
+    }
+
+    .topbar {
+      padding: 20px 32px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--canvas);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .topbar-left h2 {
+      font-size: 1.14rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .topbar-left p {
+      font-size: 0.79rem;
+      color: var(--text-secondary);
+      margin-top: 1px;
+    }
+
+    .content {
+      padding: 28px 32px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      padding-bottom: 100px;
+    }
+
+    /* ── Section Headers ──────────────────────────────── */
+    .section-header {
+      font-size: 0.79rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      margin-bottom: 12px;
+    }
+
+    /* ── Connection Status Banner ─────────────────────── */
+    .connection-bar {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .connection-item {
+      background: var(--canvas);
+      padding: 16px 20px;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      position: relative;
+      margin-top: 3px;
+    }
+
+    .status-dot.green { background: var(--teal); }
+    .status-dot.green::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      background: var(--teal);
+      opacity: 0;
+      animation: pulse-green 2s ease-in-out infinite;
+    }
+
+    .status-dot.red { background: var(--red); }
+    .status-dot.red::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      background: var(--red);
+      opacity: 0;
+      animation: pulse-red 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse-green {
+      0%, 100% { opacity: 0; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(1.6); }
+    }
+
+    @keyframes pulse-red {
+      0%, 100% { opacity: 0; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.8); }
+    }
+
+    .connection-info { flex: 1; min-width: 0; }
+
+    .connection-name {
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 2px;
+    }
+
+    .connection-detail {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+      line-height: 1.5;
+    }
+
+    .connection-detail.error { color: var(--red); }
+
+    /* ── Collapsible Panels ───────────────────────────── */
+    .panel {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--canvas);
+    }
+
+    .panel-header {
+      padding: 16px 20px;
+      background: var(--canvas-alt);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      user-select: none;
+      transition: background 0.15s;
+    }
+
+    .panel-header:hover { background: #EEF0F4; }
+
+    .panel-header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .panel-header-left span {
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .panel-chevron {
+      width: 16px;
+      height: 16px;
+      color: var(--text-tertiary);
+      transition: transform 0.2s ease;
+      flex-shrink: 0;
+    }
+
+    .panel.collapsed .panel-chevron { transform: rotate(-90deg); }
+    .panel.collapsed .panel-body { display: none; }
+
+    .panel-body {
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .status-badge {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .status-badge.connected { background: var(--teal-dim); color: var(--teal); }
+    .status-badge.disconnected { background: var(--red-dim); color: var(--red); }
+
+    /* ── Form Controls ────────────────────────────────── */
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .form-group.full-width {
+      grid-column: 1 / -1;
+    }
+
+    .form-label {
+      font-size: 0.79rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .form-input,
+    .form-select,
+    .form-textarea {
+      padding: 9px 12px;
+      font-size: 0.86rem;
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      background: var(--canvas);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .form-input:focus,
+    .form-select:focus,
+    .form-textarea:focus {
+      border-color: var(--teal);
+      box-shadow: 0 0 0 3px var(--teal-dim);
+    }
+
+    .form-input::placeholder { color: var(--text-tertiary); }
+    .form-input[readonly] { background: var(--canvas-alt); color: var(--text-tertiary); cursor: default; }
+
+    .form-textarea {
+      resize: vertical;
+      min-height: 80px;
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      line-height: 1.6;
+    }
+
+    .form-select {
+      cursor: pointer;
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239CA3AF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      padding-right: 32px;
+    }
+
+    /* Password field with show/hide */
+    .password-wrapper {
+      position: relative;
+    }
+
+    .password-wrapper .form-input { width: 100%; padding-right: 40px; }
+
+    .password-toggle {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--text-tertiary);
+      padding: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: color 0.15s;
+    }
+
+    .password-toggle:hover { color: var(--text-primary); }
+
+    /* Toggle Switch */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 0;
+    }
+
+    .toggle-row .toggle-label {
+      font-size: 0.86rem;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .toggle-row .toggle-sublabel {
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+      margin-top: 1px;
+    }
+
+    .toggle-switch {
+      position: relative;
+      width: 40px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .toggle-slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: var(--border);
+      border-radius: 22px;
+      transition: background 0.2s;
+    }
+
+    .toggle-slider::before {
+      content: '';
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      left: 3px;
+      bottom: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: transform 0.2s;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+    }
+
+    .toggle-switch input:checked + .toggle-slider { background: var(--teal); }
+    .toggle-switch input:checked + .toggle-slider::before { transform: translateX(18px); }
+
+    /* Range Slider */
+    .range-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .range-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .range-value {
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      font-weight: 600;
+      color: var(--teal);
+      background: var(--teal-dim);
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--border);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--teal);
+      cursor: pointer;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.15);
+      transition: transform 0.15s;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--teal);
+      cursor: pointer;
+      border: none;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.15);
+    }
+
+    /* ── Button Styles ────────────────────────────────── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 18px;
+      font-size: 0.79rem;
+      font-weight: 600;
+      font-family: var(--font-sans);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s;
+      background: var(--canvas);
+      color: var(--text-primary);
+    }
+
+    .btn:hover { border-color: var(--text-tertiary); }
+
+    .btn-primary {
+      background: var(--teal);
+      color: #fff;
+      border-color: var(--teal);
+    }
+
+    .btn-primary:hover {
+      background: #00b396;
+      border-color: #00b396;
+    }
+
+    .btn-danger {
+      background: var(--canvas);
+      color: var(--red);
+      border-color: var(--red);
+    }
+
+    .btn-danger:hover {
+      background: var(--red);
+      color: #fff;
+    }
+
+    .btn-sm {
+      padding: 6px 12px;
+      font-size: 0.71rem;
+    }
+
+    /* ── Table Container ──────────────────────────────── */
+    .table-container {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .table-container table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .table-container thead { background: var(--canvas-alt); }
+
+    .table-container th {
+      padding: 10px 16px;
+      font-size: 0.71rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .table-container td {
+      padding: 12px 16px;
+      font-size: 0.86rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    .table-container tr:last-child td { border-bottom: none; }
+    .table-container tbody tr:hover { background: var(--canvas-alt); }
+
+    .perm-check {
+      color: var(--teal);
+      font-weight: 700;
+      font-size: 1rem;
+    }
+
+    .perm-dash {
+      color: var(--text-tertiary);
+      font-size: 0.86rem;
+    }
+
+    .perm-read {
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--amber);
+      background: var(--amber-dim);
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+
+    /* ── Alert Threshold Cards ────────────────────────── */
+    .threshold-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .threshold-card {
+      background: var(--canvas);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .threshold-label {
+      font-size: 0.71rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+    }
+
+    .threshold-value {
+      font-family: var(--font-mono);
+      font-size: 1.43rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .threshold-input {
+      padding: 7px 10px;
+      font-size: 0.86rem;
+      font-family: var(--font-mono);
+      font-weight: 500;
+      color: var(--text-primary);
+      background: var(--canvas-alt);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      outline: none;
+      width: 100%;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .threshold-input:focus {
+      border-color: var(--teal);
+      box-shadow: 0 0 0 3px var(--teal-dim);
+    }
+
+    .threshold-unit {
+      font-size: 0.68rem;
+      color: var(--text-tertiary);
+      font-family: var(--font-mono);
+    }
+
+    /* ── Data Retention ───────────────────────────────── */
+    .retention-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    .retention-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .retention-actions {
+      display: flex;
+      gap: 12px;
+    }
+
+    /* ── Floating Save Button ─────────────────────────── */
+    .save-fab {
+      position: fixed;
+      bottom: 28px;
+      right: 28px;
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 14px 28px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      font-family: var(--font-sans);
+      color: #fff;
+      background: var(--teal);
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      box-shadow: 0 4px 20px rgba(0, 201, 167, 0.35), 0 2px 8px rgba(0,0,0,0.1);
+      transition: transform 0.2s, box-shadow 0.2s, background 0.15s;
+    }
+
+    .save-fab:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 28px rgba(0, 201, 167, 0.45), 0 4px 12px rgba(0,0,0,0.1);
+      background: #00b396;
+    }
+
+    .save-fab:active {
+      transform: translateY(0);
+    }
+
+    .save-fab svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    /* ── Toast Notification ───────────────────────────── */
+    .toast {
+      position: fixed;
+      bottom: 80px;
+      right: 28px;
+      z-index: 300;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 20px;
+      background: var(--sidebar);
+      color: #fff;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      font-weight: 500;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+      transform: translateY(20px);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.3s ease, opacity 0.3s ease;
+    }
+
+    .toast.show {
+      transform: translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .toast svg { width: 18px; height: 18px; color: var(--teal); flex-shrink: 0; }
+
+    /* ── Purge Confirmation ───────────────────────────── */
+    .purge-confirm {
+      display: none;
+      margin-top: 8px;
+      padding: 14px 16px;
+      background: var(--red-dim);
+      border: 1px solid rgba(239, 68, 68, 0.2);
+      border-radius: 6px;
+    }
+
+    .purge-confirm.show { display: block; }
+
+    .purge-confirm p {
+      font-size: 0.79rem;
+      color: var(--red);
+      margin-bottom: 10px;
+      font-weight: 500;
+    }
+
+    .purge-confirm .form-input {
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      margin-bottom: 10px;
+      width: 100%;
+    }
+
+    /* ── Two-column layout ────────────────────────────── */
+    .grid-2col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+    }
+
+    /* ── Responsive ────────────────────────────────────── */
+    @media (max-width: 1200px) {
+      .connection-bar { grid-template-columns: repeat(3, 1fr); }
+      .threshold-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    @media (max-width: 1024px) {
+      .grid-2col { grid-template-columns: 1fr; }
+      .connection-bar { grid-template-columns: repeat(2, 1fr); }
+      .threshold-grid { grid-template-columns: repeat(2, 1fr); }
+      .retention-grid { grid-template-columns: 1fr; }
+      .form-row { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 768px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .sidebar-toggle { display: flex; }
+      .sidebar-overlay.open { display: block; }
+      .main { margin-left: 0; }
+      .topbar { padding: 16px 20px; padding-left: 60px; }
+      .content { padding: 20px 16px 40px; }
+      .connection-bar { grid-template-columns: 1fr; }
+      .threshold-grid { grid-template-columns: 1fr; }
+      .table-container { overflow-x: auto; }
+      .table-container table { min-width: 700px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Sidebar Toggle (mobile) -->
+  <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <h1>EngineerPulse</h1>
+      <span>Pipeline Dashboard</span>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="index.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        Dashboard
+      </a>
+      <a href="pipelines.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        Pipelines
+      </a>
+      <a href="impact.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+        Impact Matrix
+      </a>
+      <a href="team.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Team
+      </a>
+      <div class="sidebar-section-label">Analysis</div>
+      <a href="analyze.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M10 12l2 2 4-4"/></svg>
+        Repo Analyzer
+      </a>
+      <a href="reports.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Report Hub
+      </a>
+      <div class="sidebar-section-label">Sources</div>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+        GitHub
+      </a>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        Jira
+      </a>
+      <a href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        CI/CD
+      </a>
+      <div class="sidebar-section-label">AI Layer</div>
+      <a href="insights.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+        AI Insights
+      </a>
+      <a href="console.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        Review Console
+      </a>
+      <div class="sidebar-section-label">Settings</div>
+      <a href="config.html" class="active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Configuration
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      Settings<br>
+      <span class="version">v0.3.0-alpha</span>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main">
+    <!-- Top Bar -->
+    <div class="topbar">
+      <div class="topbar-left">
+        <h2>Configuration</h2>
+        <p>Platform settings & integrations</p>
+      </div>
+    </div>
+
+    <div class="content">
+
+      <!-- ── 1. Connection Status Banner ─────────────── -->
+      <section>
+        <div class="section-header">Connection Status</div>
+        <div class="connection-bar" id="connectionBar">
+          <div class="connection-item">
+            <div class="status-dot green"></div>
+            <div class="connection-info">
+              <div class="connection-name">Ollama LLM</div>
+              <div class="connection-detail">Connected</div>
+              <div class="connection-detail">Model: qwen3.5:9b</div>
+            </div>
+          </div>
+          <div class="connection-item">
+            <div class="status-dot green"></div>
+            <div class="connection-info">
+              <div class="connection-name">GitHub API</div>
+              <div class="connection-detail">Connected</div>
+              <div class="connection-detail">Rate: 4,847/5,000</div>
+            </div>
+          </div>
+          <div class="connection-item">
+            <div class="status-dot green"></div>
+            <div class="connection-info">
+              <div class="connection-name">Jira Cloud</div>
+              <div class="connection-detail">Connected</div>
+              <div class="connection-detail">Instance: acme.atlassian.net</div>
+            </div>
+          </div>
+          <div class="connection-item">
+            <div class="status-dot green"></div>
+            <div class="connection-info">
+              <div class="connection-name">SonarQube</div>
+              <div class="connection-detail">Connected</div>
+              <div class="connection-detail">Server: sonar.internal.io</div>
+            </div>
+          </div>
+          <div class="connection-item">
+            <div class="status-dot red"></div>
+            <div class="connection-info">
+              <div class="connection-name">Slack</div>
+              <div class="connection-detail error">Disconnected</div>
+              <div class="connection-detail error">Token expired</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── 2. Data Sources ─────────────────────────── -->
+      <section>
+        <div class="section-header">Data Sources</div>
+
+        <!-- GitHub -->
+        <div class="panel" id="panelGitHub">
+          <div class="panel-header" onclick="togglePanel('panelGitHub')">
+            <div class="panel-header-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+              <span>GitHub</span>
+              <span class="status-badge connected">Connected</span>
+            </div>
+            <svg class="panel-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </div>
+          <div class="panel-body">
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Organization</label>
+                <input type="text" class="form-input" id="ghOrg" value="acme-engineering" placeholder="e.g. acme-engineering">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Webhook Secret</label>
+                <div class="password-wrapper">
+                  <input type="password" class="form-input" id="ghWebhookSecret" value="whsec_a3f9b72cd4e1f08a">
+                  <button class="password-toggle" onclick="togglePassword('ghWebhookSecret', this)" aria-label="Toggle visibility">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="form-group full-width">
+              <label class="form-label">Repositories (one per line)</label>
+              <textarea class="form-textarea" id="ghRepos" rows="4">argus/platform-core
+argus/data-pipeline
+argus/webhook-gateway
+argus/frontend-app
+argus/ml-engine</textarea>
+            </div>
+            <div class="toggle-row">
+              <div>
+                <div class="toggle-label">Webhook Polling</div>
+                <div class="toggle-sublabel">Fall back to polling if webhooks are unavailable</div>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="ghPolling" checked>
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Jira -->
+        <div class="panel" id="panelJira" style="margin-top: 12px;">
+          <div class="panel-header" onclick="togglePanel('panelJira')">
+            <div class="panel-header-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+              <span>Jira</span>
+              <span class="status-badge connected">Connected</span>
+            </div>
+            <svg class="panel-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </div>
+          <div class="panel-body">
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Instance URL</label>
+                <input type="text" class="form-input" id="jiraUrl" value="https://acme.atlassian.net" placeholder="https://your-org.atlassian.net">
+              </div>
+              <div class="form-group">
+                <label class="form-label">API Token</label>
+                <div class="password-wrapper">
+                  <input type="password" class="form-input" id="jiraToken" value="ATT_xK9mN4pL2qR7sT">
+                  <button class="password-toggle" onclick="togglePassword('jiraToken', this)" aria-label="Toggle visibility">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Project Keys</label>
+                <input type="text" class="form-input" id="jiraProjects" value="ARGUS, PLAT, INFRA" placeholder="PROJ1, PROJ2">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Sync Interval</label>
+                <select class="form-select" id="jiraSyncInterval">
+                  <option value="1">Every 1 minute</option>
+                  <option value="5" selected>Every 5 minutes</option>
+                  <option value="15">Every 15 minutes</option>
+                  <option value="30">Every 30 minutes</option>
+                  <option value="60">Every 1 hour</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CI/CD -->
+        <div class="panel" id="panelCICD" style="margin-top: 12px;">
+          <div class="panel-header" onclick="togglePanel('panelCICD')">
+            <div class="panel-header-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span>CI/CD</span>
+              <span class="status-badge connected">Connected</span>
+            </div>
+            <svg class="panel-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </div>
+          <div class="panel-body">
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Provider</label>
+                <select class="form-select" id="ciProvider">
+                  <option value="github-actions" selected>GitHub Actions</option>
+                  <option value="jenkins">Jenkins</option>
+                  <option value="gitlab-ci">GitLab CI</option>
+                  <option value="circleci">CircleCI</option>
+                  <option value="buildkite">Buildkite</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Webhook URL</label>
+                <input type="text" class="form-input" id="ciWebhookUrl" value="https://argus.internal.io/hooks/ci/gh-actions" readonly>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── 3. AI Configuration ─────────────────────── -->
+      <section>
+        <div class="section-header">AI Configuration</div>
+        <div class="panel" id="panelAI">
+          <div class="panel-header" onclick="togglePanel('panelAI')">
+            <div class="panel-header-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+              <span>Model & Inference Settings</span>
+            </div>
+            <svg class="panel-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </div>
+          <div class="panel-body">
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Model</label>
+                <select class="form-select" id="aiModel">
+                  <option value="qwen3.5:9b" selected>qwen3.5:9b</option>
+                  <option value="qwen3.5:4b">qwen3.5:4b</option>
+                  <option value="llama3.1:8b">llama3.1:8b</option>
+                  <option value="codellama:13b">codellama:13b</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Ollama Endpoint</label>
+                <input type="text" class="form-input" id="aiEndpoint" value="http://localhost:11434" placeholder="http://localhost:11434">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <div class="range-group">
+                  <div class="range-header">
+                    <label class="form-label">Temperature</label>
+                    <span class="range-value" id="tempValue">0.3</span>
+                  </div>
+                  <input type="range" id="aiTemperature" min="0" max="1" step="0.05" value="0.3" oninput="document.getElementById('tempValue').textContent = this.value">
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max Tokens</label>
+                <input type="number" class="form-input" id="aiMaxTokens" value="4096" min="256" max="32768" step="256">
+              </div>
+            </div>
+            <div class="toggle-row">
+              <div>
+                <div class="toggle-label">Thinking Mode</div>
+                <div class="toggle-sublabel">Enable extended chain-of-thought reasoning</div>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="aiThinking" checked>
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+            <div class="form-group full-width">
+              <label class="form-label">System Prompt</label>
+              <textarea class="form-textarea" id="aiSystemPrompt" rows="5">You are an expert engineering analytics assistant for the EngineerPulse platform. Analyze code review patterns, pipeline health, defect clustering, and developer velocity metrics. Provide actionable insights with supporting data. Be concise and precise.</textarea>
+            </div>
+            <div>
+              <button class="btn btn-primary" id="testConnectionBtn" onclick="testAIConnection()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                Test Connection
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── 4. Alert Thresholds ──────────────────────── -->
+      <section>
+        <div class="section-header">Alert Thresholds</div>
+        <div class="threshold-grid">
+          <div class="threshold-card">
+            <div class="threshold-label">Pipeline Stale</div>
+            <input type="text" class="threshold-input" id="threshPipelineStale" value="30">
+            <div class="threshold-unit">minutes</div>
+          </div>
+          <div class="threshold-card">
+            <div class="threshold-label">Defect Rate</div>
+            <input type="text" class="threshold-input" id="threshDefectRate" value="15">
+            <div class="threshold-unit">percent (%)</div>
+          </div>
+          <div class="threshold-card">
+            <div class="threshold-label">Complexity Delta</div>
+            <input type="text" class="threshold-input" id="threshComplexity" value="+20">
+            <div class="threshold-unit">delta</div>
+          </div>
+          <div class="threshold-card">
+            <div class="threshold-label">Review Turnaround SLA</div>
+            <input type="text" class="threshold-input" id="threshReviewSLA" value="6">
+            <div class="threshold-unit">hours</div>
+          </div>
+          <div class="threshold-card">
+            <div class="threshold-label">Rate Limit Warning</div>
+            <input type="text" class="threshold-input" id="threshRateLimit" value="80">
+            <div class="threshold-unit">percent (%)</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── 5. Access Control (RBAC) ────────────────── -->
+      <section>
+        <div class="section-header">Access Control — RBAC</div>
+        <div class="table-container">
+          <table id="rbacTable">
+            <thead>
+              <tr>
+                <th>Role</th>
+                <th>Own Data</th>
+                <th>Team Data</th>
+                <th>All Teams</th>
+                <th>AI Layer</th>
+                <th>Settings</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="font-weight: 500;">Junior Dev</td>
+                <td><span class="perm-check">✓</span></td>
+                <td><span class="perm-dash">—</span></td>
+                <td><span class="perm-dash">—</span></td>
+                <td><span class="perm-dash">—</span></td>
+                <td><span class="perm-dash">—</span></td>
+              </tr>
+              <tr>
+                <td style="font-weight: 500;">Senior Dev</td>
+                <td><span class="perm-check">✓</span></td>
+                <td><span class="perm-read">Read</span></td>
+                <td><span class="perm-dash">—</span></td>
+                <td><span class="perm-check">✓</span></td>
+                <td><span class="perm-dash">—</span></td>
+              </tr>
+              <tr>
+                <td style="font-weight: 500;">Tech Lead</td>
+                <td><span class="perm-check">✓</span></td>
+                <td><span class="perm-check">✓</span></td>
+                <td><span class="perm-dash">—</span></td>
+                <td><span class="perm-check">✓</span></td>
+                <td><span class="perm-dash">—</span></td>
+              </tr>
+              <tr>
+                <td style="font-weight: 500;">Eng Manager</td>
+                <td><span class="perm-check">✓</span></td>
+                <td><span class="perm-check">✓</span></td>
+                <td><span class="perm-read">Read</span></td>
+                <td><span class="perm-check">✓</span></td>
+                <td><span class="perm-read">Read</span></td>
+              </tr>
+              <tr>
+                <td style="font-weight: 500;">Director</td>
+                <td><span class="perm-check">✓</span></td>
+                <td><span class="perm-check">✓</span></td>
+                <td><span class="perm-check">✓</span></td>
+                <td><span class="perm-check">✓</span></td>
+                <td><span class="perm-check">✓</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── 6. Data Retention & Privacy ─────────────── -->
+      <section>
+        <div class="section-header">Data Retention & Privacy</div>
+        <div class="retention-grid">
+          <div class="retention-card">
+            <div class="form-group">
+              <label class="form-label">Retention Period</label>
+              <select class="form-select" id="retentionPeriod">
+                <option value="30">30 days</option>
+                <option value="90" selected>90 days</option>
+                <option value="365">1 year</option>
+                <option value="730">2 years</option>
+              </select>
+            </div>
+            <div class="toggle-row">
+              <div>
+                <div class="toggle-label">Anonymize PII</div>
+                <div class="toggle-sublabel">Hash developer identifiers in stored data</div>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="anonToggle">
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+          </div>
+          <div class="retention-card">
+            <div class="form-label" style="margin-bottom: 4px;">Data Management</div>
+            <div class="retention-actions">
+              <button class="btn" id="exportBtn" onclick="showToast('Export started — check downloads.')">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Export Data
+              </button>
+              <button class="btn btn-danger" id="purgeBtn" onclick="showPurgeConfirm()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                Purge All Data
+              </button>
+            </div>
+            <div class="purge-confirm" id="purgeConfirm">
+              <p>⚠ This action is irreversible. Type <strong>DELETE ALL DATA</strong> to confirm.</p>
+              <input type="text" class="form-input" id="purgeInput" placeholder="Type DELETE ALL DATA">
+              <div style="display: flex; gap: 8px;">
+                <button class="btn btn-danger btn-sm" onclick="executePurge()">Confirm Purge</button>
+                <button class="btn btn-sm" onclick="hidePurgeConfirm()">Cancel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Floating Save Button -->
+  <button class="save-fab" id="saveFab" onclick="saveChanges()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+    Save Changes
+  </button>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+    <span id="toastMessage">Settings saved successfully.</span>
+  </div>
+
+  <script>
+    // ── Panel Collapse/Expand ──────────────────────────────
+
+    function togglePanel(id) {
+      const panel = document.getElementById(id);
+      panel.classList.toggle('collapsed');
+    }
+
+    // ── Password Show/Hide ────────────────────────────────
+
+    function togglePassword(inputId, btn) {
+      const input = document.getElementById(inputId);
+      if (input.type === 'password') {
+        input.type = 'text';
+        btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+      } else {
+        input.type = 'password';
+        btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+      }
+    }
+
+    // ── Test AI Connection ────────────────────────────────
+
+    function testAIConnection() {
+      const btn = document.getElementById('testConnectionBtn');
+      const original = btn.innerHTML;
+      btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="animation: spin 1s linear infinite;"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg> Testing...';
+      btn.disabled = true;
+
+      setTimeout(() => {
+        btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Connected';
+        btn.disabled = false;
+
+        setTimeout(() => {
+          btn.innerHTML = original;
+        }, 2000);
+      }, 1500);
+    }
+
+    // ── Purge Confirmation ────────────────────────────────
+
+    function showPurgeConfirm() {
+      document.getElementById('purgeConfirm').classList.add('show');
+      document.getElementById('purgeInput').value = '';
+      document.getElementById('purgeInput').focus();
+    }
+
+    function hidePurgeConfirm() {
+      document.getElementById('purgeConfirm').classList.remove('show');
+    }
+
+    function executePurge() {
+      const input = document.getElementById('purgeInput');
+      if (input.value === 'DELETE ALL DATA') {
+        hidePurgeConfirm();
+        showToast('All data has been purged.');
+      } else {
+        input.style.borderColor = 'var(--red)';
+        input.style.boxShadow = '0 0 0 3px var(--red-dim)';
+        setTimeout(() => {
+          input.style.borderColor = '';
+          input.style.boxShadow = '';
+        }, 1500);
+      }
+    }
+
+    // ── Toast Notification ────────────────────────────────
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const msg = document.getElementById('toastMessage');
+      msg.textContent = message;
+      toast.classList.add('show');
+      setTimeout(() => {
+        toast.classList.remove('show');
+      }, 3000);
+    }
+
+    // ── Save Changes ──────────────────────────────────────
+
+    function saveChanges() {
+      showToast('Settings saved successfully.');
+    }
+
+    // ── Sidebar Toggle ────────────────────────────────────
+
+    const sidebar = document.getElementById('sidebar');
+    const overlay = document.getElementById('sidebarOverlay');
+    const toggle = document.getElementById('sidebarToggle');
+
+    toggle.addEventListener('click', () => {
+      sidebar.classList.toggle('open');
+      overlay.classList.toggle('open');
+    });
+
+    overlay.addEventListener('click', () => {
+      sidebar.classList.remove('open');
+      overlay.classList.remove('open');
+    });
+  </script>
+
+  <style>
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</body>
+</html>
