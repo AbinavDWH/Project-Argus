@@ -686,11 +686,11 @@
       const contribCount = (r.contributors || []).length;
       const smellCount = Object.values(r.summary.smellCounts || {}).reduce((a,b)=>a+b, 0);
       $el('tabBar').innerHTML = `
-        <button class="tab-btn active" data-tab="panelOverview">📊 Overview</button>
-        <button class="tab-btn" data-tab="panelContrib">👥 Contributors <span class="badge-count">${contribCount}</span></button>
-        <button class="tab-btn" data-tab="panelFunctions">⚡ Functions <span class="badge-count">${r.summary.totalFunctions}</span></button>
-        <button class="tab-btn" data-tab="panelSmells">🔥 Code Smells <span class="badge-count">${smellCount}</span></button>
-        <button class="tab-btn" data-tab="panelChat">✦ AI Chat</button>
+        <button class="tab-btn active" data-tab="panelOverview"> Overview</button>
+        <button class="tab-btn" data-tab="panelContrib"> Contributors <span class="badge-count">${contribCount}</span></button>
+        <button class="tab-btn" data-tab="panelFunctions"> Functions <span class="badge-count">${r.summary.totalFunctions}</span></button>
+        <button class="tab-btn" data-tab="panelSmells"> Code Smells <span class="badge-count">${smellCount}</span></button>
+        <button class="tab-btn" data-tab="panelChat"> AI Chat</button>
       `;
 
       document.querySelectorAll('.tab-btn').forEach(btn => {

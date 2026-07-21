@@ -48,20 +48,22 @@ def process_github_event(event_data):
     logger.info(f"Processing GitHub {event_type} for user {employee_uuid}")
     
     if event_type == 'pull_request':
-        # Analyze AST complexity
+        # Analyze AST complexity with tree-sitter (returns full breakdown)
         from ast_parser import analyze_complexity
-        complexity_delta = analyze_complexity(event_data)
+        ast_summary = analyze_complexity(event_data, return_details=True)
+        complexity_delta = ast_summary["cyclomatic_delta"]
         
         # Analyze Quality via SonarQube
         from sonar_client import analyze_quality
         quality_metrics = analyze_quality(event_data)
         
-        # Store metrics
+        # Store metrics (scalar complexity_delta kept for backward compat)
         metrics = {
             'employee_uuid': employee_uuid,
             'source': 'github',
             'event_type': event_type,
             'complexity_delta': complexity_delta,
+            'ast_metrics': ast_summary,
             'quality': quality_metrics,
             'timestamp': event_data.get('timestamp')
         }

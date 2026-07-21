@@ -1,5 +1,6 @@
 pika
 pymongo
 tree-sitter
+tree-sitter-python
 requests
 python-dotenv
