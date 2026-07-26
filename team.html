@@ -742,14 +742,13 @@
   </main>
 
   <script>
-    // ── Mock Data ──────────────────────────────────────────
+    // ── Data (fetched from API) ─────────────────────────────
 
-    const STATS = [
-      { label: 'Active Developers', value: '8', trend: '+2 from last sprint', dir: 'up' },
-      { label: 'Avg PRs/Sprint', value: '10.3', trend: '+1.2 trend', dir: 'up' },
-      { label: 'Team Velocity', value: '87', trend: 'target 75 · story pts', dir: 'up' },
-      { label: 'Collaboration Score', value: '8.4', trend: '/10', dir: 'neutral' },
-    ];
+    let STATS = [];
+    let DEVS = [];
+    let HEATMAP_DATA = [];
+    let COLLAB_MATRIX = [];
+    let HEALTH = [];
 
     const AVATAR_COLORS = [
       { bg: 'rgba(0, 201, 167, 0.12)', fg: '#00C9A7' },
@@ -762,53 +761,12 @@
       { bg: 'rgba(236, 72, 153, 0.12)', fg: '#EC4899' },
     ];
 
-    const DEVS = [
-      { uuid: 'eng-a3f9', initials: 'A3', role: 'Senior', team: 'Platform', commits: 47, prs: 12, reviewsGiven: 14, reviewsReceived: 8, onCall: false },
-      { uuid: 'eng-b72c', initials: 'B7', role: 'Mid', team: 'Platform', commits: 38, prs: 9, reviewsGiven: 8, reviewsReceived: 11, onCall: false },
-      { uuid: 'eng-d4e1', initials: 'D4', role: 'Senior', team: 'Frontend', commits: 52, prs: 14, reviewsGiven: 16, reviewsReceived: 6, onCall: false },
-      { uuid: 'eng-f08a', initials: 'F0', role: 'Mid', team: 'Infra', commits: 29, prs: 7, reviewsGiven: 5, reviewsReceived: 13, onCall: true },
-      { uuid: 'eng-c5b3', initials: 'C5', role: 'Senior', team: 'Platform', commits: 41, prs: 11, reviewsGiven: 12, reviewsReceived: 9, onCall: false },
-      { uuid: 'eng-e917', initials: 'E9', role: 'Mid', team: 'Frontend', commits: 33, prs: 8, reviewsGiven: 6, reviewsReceived: 7, onCall: false },
-      { uuid: 'eng-8a2d', initials: '8A', role: 'Junior', team: 'Infra', commits: 56, prs: 16, reviewsGiven: 18, reviewsReceived: 10, onCall: false },
-      { uuid: 'eng-1fc6', initials: '1F', role: 'Junior', team: 'Frontend', commits: 22, prs: 5, reviewsGiven: 3, reviewsReceived: 4, onCall: true },
-    ];
-
-    // Activity heatmap data (14 days, 0-4 intensity)
-    const HEATMAP_DATA = [
-      [3, 2, 4, 1, 3, 4, 0, 1, 3, 2, 4, 3, 3, 2],
-      [2, 3, 1, 2, 3, 2, 1, 0, 2, 3, 2, 1, 3, 2],
-      [4, 3, 4, 2, 4, 3, 0, 2, 4, 3, 4, 4, 3, 3],
-      [1, 2, 2, 1, 1, 2, 0, 1, 2, 1, 3, 2, 1, 1],
-      [3, 2, 3, 2, 3, 3, 1, 1, 3, 2, 3, 2, 3, 2],
-      [2, 2, 3, 1, 2, 2, 0, 1, 2, 2, 3, 2, 2, 1],
-      [4, 4, 3, 3, 4, 4, 1, 2, 4, 3, 4, 4, 4, 3],
-      [1, 1, 2, 0, 1, 1, 0, 0, 1, 1, 2, 1, 1, 1],
-    ];
-
     const HEATMAP_COLORS = [
       'rgba(229, 231, 235, 1)',    // 0 — no activity
       'rgba(0, 201, 167, 0.2)',    // 1 — low
       'rgba(0, 201, 167, 0.4)',    // 2 — medium-low
       'rgba(0, 201, 167, 0.65)',   // 3 — medium-high
       'rgba(0, 201, 167, 0.9)',    // 4 — high
-    ];
-
-    // Collaboration matrix (review counts between devs)
-    const COLLAB_MATRIX = [
-      [0, 5, 3, 1, 4, 2, 1, 0],
-      [3, 0, 2, 4, 1, 0, 3, 1],
-      [6, 1, 0, 0, 3, 4, 2, 1],
-      [0, 2, 0, 0, 1, 0, 2, 0],
-      [3, 2, 4, 1, 0, 1, 2, 0],
-      [1, 0, 3, 0, 1, 0, 1, 0],
-      [4, 3, 5, 2, 3, 1, 0, 1],
-      [0, 1, 1, 0, 0, 0, 1, 0],
-    ];
-
-    const HEALTH = [
-      { title: 'Bus Factor', value: '3.2', max: '5.0', pct: 64, color: 'var(--amber)', status: 'amber' },
-      { title: 'Knowledge Distribution', value: '7.1', max: '10.0', pct: 71, color: 'var(--teal)', status: 'teal' },
-      { title: 'Review Turnaround', value: '4.2h', max: 'target 6h', pct: 70, color: 'var(--teal)', status: 'green' },
     ];
 
     // ── Render Stats ──────────────────────────────────────
@@ -968,14 +926,37 @@
     document.getElementById('refreshBtn').addEventListener('click', () => {
       refreshSeconds = 0;
       refreshEl.textContent = 'Updated 0s ago';
+      initDashboard();
     });
 
     // ── Init ──────────────────────────────────────────────
 
-    renderStats();
-    renderDevCards();
-    renderMatrix();
-    renderHealth();
+    async function initDashboard() {
+      try {
+        const res = await fetch('/api/metrics/team');
+        if (!res.ok) throw new Error(`API error: ${res.status}`);
+        const data = await res.json();
+
+        STATS = data.stats;
+        DEVS = data.devs;
+        HEATMAP_DATA = data.heatmap;
+        COLLAB_MATRIX = data.collabMatrix;
+        HEALTH = data.health;
+
+        renderStats();
+        renderDevCards();
+        renderMatrix();
+        renderHealth();
+      } catch (err) {
+        console.error('Failed to load team metrics:', err);
+        document.querySelector('main').insertAdjacentHTML('afterbegin',
+          `<div style="background:var(--red-bg,#fef2f2);color:var(--red,#ef4444);padding:1rem;border-radius:8px;margin-bottom:1rem;text-align:center">
+            ⚠ Failed to load team data. Please try refreshing.
+          </div>`);
+      }
+    }
+
+    initDashboard();
   </script>
 </body>
 </html>

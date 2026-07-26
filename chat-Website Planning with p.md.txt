@@ -1,0 +1,1885 @@
+### USER
+make plan to make website that specify in p.md
+
+### ASSISTANT
+Yes — below is a practical website build plan based on the specification in `p.md`.
+
+# Website Plan: Engineering Intelligence & Talent Density Platform
+
+## 1. Website Goal
+
+Build a web-based **Human-in-the-Loop Engineering Intelligence Dashboard** that helps managers evaluate engineers using objective, evidence-based signals from Git, Jira, CI/CD, and AI-generated context.
+
+The website must:
+
+- Show engineering impact, not just volume.
+- Avoid toxic metrics like raw lines of code or commit counts.
+- Provide drill-down evidence for every AI-generated insight.
+- Support role-based access.
+- Keep the human manager in control of final decisions.
+- Generate automated performance dossiers or “brag documents.”
+- Clearly label AI output as advisory only.
+
+---
+
+# 2. Core Product Principles
+
+The website should enforce these principles from the specification:
+
+## A. Advisory Only
+
+The AI must never make final promotion, termination, or PIP decisions.
+
+Every AI recommendation should show:
+
+- Confidence level.
+- Supporting evidence.
+- Links to exact PRs, commits, tickets, or reviews.
+- A manager edit/approval workflow.
+
+## B. Impact Over Volume
+
+The UI should emphasize:
+
+- Code quality.
+- Defect injection rate.
+- Complexity reduction.
+- Mentorship.
+- Collaboration.
+- Business impact.
+- System reliability work.
+- Unblocking teammates.
+
+It should de-emphasize:
+
+- Total commits.
+- Lines of code.
+- Number of PRs.
+- Raw story points without context.
+
+## C. Privacy and Anonymization
+
+The website should work with internal UUIDs where possible.
+
+Raw PII should not be exposed to LLMs.
+
+Access should be restricted by role:
+
+- Junior developers see only their own data.
+- Managers see their team.
+- Directors see aggregate trends.
+- Admins manage data sources and permissions.
+
+## D. Explainability
+
+Every score or insight must allow drill-down into:
+
+- PRs.
+- Commits.
+- Jira tickets.
+- CI/CD events.
+- Review comments.
+- Incident work.
+- AI rationale.
+
+---
+
+# 3. User Roles and Permissions
+
+## Role 1: Developer
+
+Can see:
+
+- Own performance dashboard.
+- Own impact metrics.
+- Own generated brag document.
+- Own PR quality trends.
+- Own collaboration and mentorship signals.
+- Own context blindspot alerts.
+
+Cannot see:
+
+- Other developers’ individual data.
+- Manager-only recommendations.
+- Team comparisons.
+
+## Role 2: Engineering Manager
+
+Can see:
+
+- Own team dashboard.
+- Team impact matrix.
+- Individual developer dossiers.
+- AI-generated review drafts.
+- Risk flags.
+- Mentorship and collaboration analysis.
+- Evidence behind every AI recommendation.
+
+Can do:
+
+- Edit AI-generated dossier.
+- Add human context.
+- Approve or reject AI suggestions.
+- Export final review draft.
+
+## Role 3: Director
+
+Can see:
+
+- Aggregate team trends.
+- Cross-team engineering health.
+- Retention risk signals.
+- “Glue engineer” identification.
+- Review calibration data.
+- PIP appeal reduction metrics.
+
+Cannot see:
+
+- Raw sensitive employee data unless permitted by policy.
+
+## Role 4: Admin
+
+Can do:
+
+- Connect Git, Jira, CI/CD sources.
+- Manage identity resolution.
+- Monitor webhook sync status.
+- Configure RBAC.
+- View audit logs.
+- Manage AI model settings.
+- Enable/disable features.
+
+---
+
+# 4. Website Sitemap
+
+## 1. Authentication
+
+- `/login`
+- `/logout`
+- `/auth/callback`
+
+## 2. Developer Portal
+
+- `/dashboard`
+- `/dashboard/impact`
+- `/dashboard/quality`
+- `/dashboard/collaboration`
+- `/dashboard/brag-document`
+- `/dashboard/settings`
+
+## 3. Manager Dashboard
+
+- `/manager`
+- `/manager/team`
+- `/manager/team/impact-matrix`
+- `/manager/team/reviews`
+- `/manager/developers/[uuid]`
+- `/manager/developers/[uuid]/dossier`
+- `/manager/developers/[uuid]/evidence`
+- `/manager/reviews/[reviewId]`
+
+## 4. Director Dashboard
+
+- `/director`
+- `/director/trends`
+- `/director/teams`
+- `/director/retention`
+- `/director/calibration`
+
+## 5. Admin Console
+
+- `/admin`
+- `/admin/data-sources`
+- `/admin/identity-mapping`
+- `/admin/users`
+- `/admin/roles`
+- `/admin/audit-logs`
+- `/admin/ai-settings`
+- `/admin/feature-flags`
+
+## 6. Shared Pages
+
+- `/reports/[reportId]`
+- `/evidence/pr/[prId]`
+- `/evidence/commit/[commitId]`
+- `/evidence/ticket/[ticketId]`
+- `/settings`
+- `/help`
+
+---
+
+# 5. Key Website Pages and Features
+
+---
+
+## Page 1: Login Page
+
+### Purpose
+
+Authenticate users securely.
+
+### Features
+
+- SSO login.
+- OIDC/SAML support.
+- Role detection after login.
+- Redirect user to role-based dashboard.
+
+### Technical Notes
+
+Use:
+
+- NextAuth.js or Auth.js.
+- Company identity provider.
+- Secure HTTP-only cookies.
+- CSRF protection.
+
+---
+
+## Page 2: Developer Dashboard
+
+### Purpose
+
+Allow developers to understand their own impact.
+
+### Main Widgets
+
+#### A. Impact Summary Card
+
+Shows:
+
+- Business value delivered.
+- Quality trend.
+- Collaboration score.
+- Mentorship signals.
+- System health contributions.
+
+#### B. Quality Trend Chart
+
+Shows:
+
+- Defect injection rate over time.
+- Code complexity delta.
+- Test coverage delta.
+- Code smells introduced or removed.
+
+#### C. Collaboration Card
+
+Shows:
+
+- PR reviews given.
+- Mentorship comments.
+- Unblock contributions.
+- Review sentiment trend.
+
+#### D. Context Blindspot Alerts
+
+Examples:
+
+- “Velocity dropped due to on-call incident load.”
+- “Large amount of time spent on firefighting.”
+- “Infrastructure work not visible in ticket system.”
+
+#### E. Brag Document Generator
+
+Button:
+
+- “Generate Quarterly Brag Document”
+
+Output:
+
+- Business impact.
+- Architectural decisions.
+- Team unblocking.
+- Mentorship.
+- Reliability work.
+- Quality improvements.
+
+### Important Rule
+
+Developer dashboard should not show comparative rankings against teammates.
+
+---
+
+## Page 3: Manager Team Dashboard
+
+### Purpose
+
+Give managers a team-level view of impact and health.
+
+### Main Widgets
+
+#### A. Team Impact Matrix
+
+This is a core chart from the specification.
+
+X-axis:
+
+- Velocity or story points completed.
+
+Y-axis:
+
+- Bug injection rate or quality score.
+
+Quadrants:
+
+- High velocity, high quality.
+- High velocity, low quality.
+- Low velocity, high quality.
+- Low velocity, low quality.
+
+Important:
+
+- Each point should represent a developer UUID.
+- Clicking a point opens the developer dossier.
+- The chart should include context warnings.
+
+#### B. Team Health Cards
+
+Show:
+
+- Review workload.
+- PR merge time.
+- Incident burden.
+- Collaboration score.
+- Complexity trend.
+- Mentorship activity.
+
+#### C. Risk Flags
+
+Examples:
+
+- Possible burnout.
+- High firefighting load.
+- Drop in quality.
+- High defect injection.
+- Low collaboration.
+- Overloaded on-call engineer.
+
+#### D. Review Pipeline
+
+Shows:
+
+- Reviews not started.
+- AI draft generated.
+- Manager editing.
+- Ready for employee discussion.
+- Completed.
+
+---
+
+## Page 4: Developer Dossier Page
+
+### Purpose
+
+Provide a full evidence-backed performance view for one developer.
+
+### Sections
+
+#### A. Executive Summary
+
+AI-generated summary:
+
+- Major contributions.
+- Business impact.
+- Quality trends.
+- Collaboration behavior.
+- Architectural influence.
+- Mentorship.
+
+Must include:
+
+- Confidence level.
+- “Advisory only” label.
+- Editable manager notes.
+
+#### B. Impact Evidence
+
+Table of:
+
+- PRs.
+- Commits.
+- Jira tickets.
+- CI/CD improvements.
+- Incident resolution.
+- Documentation.
+- Reviews.
+
+Each row should show:
+
+- Title.
+- Date.
+- Type.
+- Business value.
+- Quality impact.
+- AI rationale.
+- Link to raw evidence.
+
+#### C. Quality Analysis
+
+Show:
+
+- Complexity delta.
+- Defect injection rate.
+- Test coverage impact.
+- Code smell delta.
+- AST-based logic change.
+- Boilerplate filtered out.
+
+#### D. Collaboration Analysis
+
+Show:
+
+- PR comments sentiment.
+- Mentorship examples.
+- Review responsiveness.
+- Toxic blocking flags, if any.
+- Team unblocking events.
+
+#### E. Context Blindspots
+
+Show:
+
+- Firefighting load.
+- On-call incidents.
+- Legacy system work.
+- Hidden infrastructure contributions.
+- Untracked support work.
+
+#### F. AI Recommendations
+
+Examples:
+
+- “Consider for promotion.”
+- “Needs mentorship support.”
+- “May be overloaded with operational work.”
+- “Recognize for glue work.”
+- “Needs quality coaching.”
+
+Each recommendation must show:
+
+- Confidence.
+- Evidence citations.
+- Manager accept/reject/edit controls.
+
+---
+
+## Page 5: Review Editor Page
+
+### Purpose
+
+Allow managers to edit and finalize performance reviews.
+
+### Features
+
+- AI-generated first draft.
+- Manager editable text areas.
+- Evidence panel.
+- Citation viewer.
+- Confidence indicators.
+- Required human reasoning field.
+- Final approval checkbox.
+
+### Important Compliance Rule
+
+The final review must require:
+
+- Manager name.
+- Manager confirmation.
+- Human-written reasoning.
+- Date.
+- Acknowledgement that AI is advisory only.
+
+---
+
+## Page 6: Director Dashboard
+
+### Purpose
+
+Provide aggregate organizational insights.
+
+### Widgets
+
+#### A. Engineering Health Trends
+
+- Quality trend across teams.
+- Velocity trend.
+- Defect rates.
+- Review completion time.
+- Mentorship activity.
+- Operational burden.
+
+#### B. Glue Engineer Identification
+
+List engineers who contribute through:
+
+- Mentorship.
+- Infrastructure.
+- Reliability.
+- Code health.
+- Team unblocking.
+
+#### C. Retention Risk Signals
+
+Aggregate signals:
+
+- High firefighting.
+- Low recognition.
+- High operational load.
+- Declining impact visibility.
+
+#### D. Calibration View
+
+Compare:
+
+- AI recommendations.
+- Manager final decisions.
+- Historical review outcomes.
+- Bias or drift indicators.
+
+---
+
+## Page 7: Admin Console
+
+### Purpose
+
+Manage data sources, users, permissions, and AI behavior.
+
+### Sections
+
+#### A. Data Sources
+
+Connect:
+
+- GitHub/GitLab.
+- Jira.
+- CI/CD systems.
+- Incident tools, optional.
+
+Show:
+
+- Webhook status.
+- Last sync time.
+- Failed events.
+- Rate limit status.
+- Dead-letter queue count.
+
+#### B. Identity Mapping
+
+Map:
+
+- Git username.
+- Jira email.
+- CI/CD user.
+- Internal employee UUID.
+
+Important:
+
+- Avoid showing raw PII to AI.
+- Allow admin correction of identity mismatches.
+
+#### C. RBAC Management
+
+Manage:
+
+- Users.
+- Teams.
+- Managers.
+- Directors.
+- Admins.
+- Data access scopes.
+
+#### D. Audit Logs
+
+Track:
+
+- Who viewed which developer.
+- Who generated a dossier.
+- Who edited a review.
+- Who exported data.
+- Who changed permissions.
+
+#### E. AI Settings
+
+Configure:
+
+- Model provider.
+- Local model endpoint.
+- Confidence thresholds.
+- Prompt version.
+- PII redaction rules.
+- Feature flags.
+
+---
+
+# 6. Recommended Tech Stack
+
+## Frontend
+
+- **Framework:** Next.js with App Router
+- **Language:** TypeScript
+- **Styling:** Tailwind CSS
+- **UI Components:** shadcn/ui or Radix UI
+- **Charts:** Recharts or Chart.js
+- **Data Fetching:** TanStack Query / React Query
+- **Forms:** React Hook Form
+- **Validation:** Zod
+- **State Management:** Zustand or React Context
+- **Tables:** TanStack Table
+- **Accessibility:** ESLint JSX A11y, axe-core testing
+
+## Authentication
+
+- NextAuth.js / Auth.js
+- OIDC or SAML
+- Role-based middleware
+- Secure session cookies
+
+## Backend API
+
+Can be built separately using:
+
+- Python FastAPI
+- Node.js/NestJS
+- Go, if performance-critical
+
+The website should consume APIs from:
+
+- Ingestion service.
+- Analytics engine.
+- AI/RAG pipeline.
+- Identity service.
+- Audit service.
+
+## Data and AI Backend
+
+Based on `p.md`:
+
+- Kafka or RabbitMQ for event ingestion.
+- TimescaleDB or MongoDB for raw telemetry.
+- PostgreSQL with `pgvector` or Pinecone for embeddings.
+- LangChain or LlamaIndex for AI agents.
+- Local LLM option for sensitive codebases.
+- SonarQube API for quality metrics.
+- Tree-sitter for AST-based code analysis.
+
+---
+
+# 7. Frontend Architecture
+
+## Folder Structure
+
+```txt
+/app
+  /login
+  /dashboard
+  /manager
+    /team
+    /developers
+      /[uuid]
+        /dossier
+        /evidence
+    /reviews
+      /[reviewId]
+  /director
+  /admin
+  /settings
+/components
+  /charts
+  /cards
+  /tables
+  /dossier
+  /review
+  /admin
+  /ui
+/lib
+  api.ts
+  auth.ts
+  rbac.ts
+  format.ts
+  types.ts
+/hooks
+  use-developer.ts
+  use-team.ts
+  use-dossier.ts
+  use-review.ts
+/styles
+/tests
+  /unit
+  /integration
+  /e2e
+```
+
+---
+
+# 8. API Contracts Needed by Website
+
+The website should not directly query raw telemetry databases. It should use a secure API layer.
+
+## Authentication APIs
+
+```txt
+GET /api/auth/session
+POST /api/auth/logout
+```
+
+## User APIs
+
+```txt
+GET /api/me
+GET /api/me/permissions
+```
+
+## Developer APIs
+
+```txt
+GET /api/developer/me/summary
+GET /api/developer/me/impact
+GET /api/developer/me/quality
+GET /api/developer/me/collaboration
+GET /api/developer/me/brag-document
+POST /api/developer/me/brag-document/generate
+```
+
+## Manager APIs
+
+```txt
+GET /api/manager/team/summary
+GET /api/manager/team/impact-matrix
+GET /api/manager/team/developers
+GET /api/manager/developers/{uuid}
+GET /api/manager/developers/{uuid}/dossier
+POST /api/manager/developers/{uuid}/dossier/generate
+GET /api/manager/developers/{uuid}/evidence
+GET /api/manager/developers/{uuid}/quality
+GET /api/manager/developers/{uuid}/collaboration
+```
+
+## Review APIs
+
+```txt
+GET /api/reviews/{reviewId}
+PATCH /api/reviews/{reviewId}
+POST /api/reviews/{reviewId}/approve
+POST /api/reviews/{reviewId}/export
+```
+
+## Director APIs
+
+```txt
+GET /api/director/trends
+GET /api/director/teams
+GET /api/director/retention
+GET /api/director/calibration
+```
+
+## Admin APIs
+
+```txt
+GET /api/admin/data-sources
+POST /api/admin/data-sources
+GET /api/admin/sync-status
+GET /api/admin/identity-mapping
+PATCH /api/admin/identity-mapping
+GET /api/admin/users
+POST /api/admin/users
+PATCH /api/admin/users/{id}/roles
+GET /api/admin/audit-logs
+GET /api/admin/ai-settings
+PATCH /api/admin/ai-settings
+```
+
+---
+
+# 9. Data Models for Frontend
+
+## User
+
+```ts
+type User = {
+  uuid: string;
+  role: "developer" | "manager" | "director" | "admin";
+  teamIds: string[];
+  displayName?: string;
+};
+```
+
+## Developer Summary
+
+```ts
+type DeveloperSummary = {
+  uuid: string;
+  impactScore: number;
+  qualityScore: number;
+  collaborationScore: number;
+  mentorshipScore: number;
+  operationalLoad: number;
+  riskFlags: string[];
+  lastUpdated: string;
+};
+```
+
+## Impact Matrix Point
+
+```ts
+type ImpactMatrixPoint = {
+  uuid: string;
+  velocity: number;
+  quality: number;
+  defectInjectionRate: number;
+  storyPoints: number;
+  operationalLoad: number;
+  riskLevel: "low" | "medium" | "high";
+};
+```
+
+## Evidence Item
+
+```ts
+type EvidenceItem = {
+  id: string;
+  type: "pr" | "commit" | "ticket" | "incident" | "review" | "ci";
+  title: string;
+  date: string;
+  impact: string;
+  aiRationale: string;
+  confidence: number;
+  sourceUrl: string;
+};
+```
+
+## AI Dossier
+
+```ts
+type Dossier = {
+  id: string;
+  developerUuid: string;
+  period: string;
+  executiveSummary: string;
+  strengths: string[];
+  risks: string[];
+  recommendations: string[];
+  confidence: number;
+  citations: EvidenceItem[];
+  managerNotes?: string;
+  status: "draft" | "manager_edited" | "approved";
+  advisoryOnly: true;
+};
+```
+
+---
+
+# 10. Implementation Roadmap
+
+## Phase 0: Planning and Design
+
+### Duration
+
+1 week
+
+### Tasks
+
+- Finalize user roles.
+- Define RBAC rules.
+- Create wireframes.
+- Define API contracts.
+- Define metric definitions.
+- Create design system.
+- Decide authentication provider.
+- Define privacy rules.
+- Define audit logging requirements.
+
+### Deliverables
+
+- Figma wireframes.
+- API specification.
+- Data model.
+- RBAC matrix.
+- Technical architecture document.
+- Security checklist.
+
+---
+
+## Phase 1: Frontend Foundation
+
+### Duration
+
+1 to 2 weeks
+
+### Tasks
+
+- Set up Next.js app.
+- Add TypeScript.
+- Add Tailwind CSS.
+- Add UI component library.
+- Set up routing.
+- Implement authentication.
+- Implement role-based route guards.
+- Create dashboard layout.
+- Create API client.
+- Add error handling.
+- Add loading states.
+- Add empty states.
+
+### Deliverables
+
+- Login works.
+- Role-based redirect works.
+- Basic dashboard shell exists.
+- API client ready.
+- RBAC middleware ready.
+
+---
+
+## Phase 2: “Dumb” Dashboard
+
+### Duration
+
+Weeks 1 to 3 from the original roadmap
+
+### Goal
+
+Prove data ingestion works.
+
+### Pages
+
+- Developer dashboard.
+- Manager team dashboard.
+- Basic developer detail page.
+
+### Features
+
+- Commit frequency.
+- PR merge times.
+- Jira ticket status.
+- Basic tables.
+- Basic charts.
+- Date range filters.
+- Team filter.
+
+### Important
+
+No AI features yet.
+
+### Acceptance Criteria
+
+- Data appears accurately.
+- Data updates from backend APIs.
+- Role access works.
+- Charts render correctly.
+- No sensitive data leakage.
+
+---
+
+## Phase 3: Anti-Gaming Analytics UI
+
+### Duration
+
+Weeks 4 to 6
+
+### Goal
+
+Shift from volume to impact.
+
+### Features
+
+- AST-based logic change metrics.
+- Complexity delta.
+- Defect injection rate.
+- Test coverage delta.
+- Code smell delta.
+- Boilerplate filtering indicator.
+- Squashed commit filtering indicator.
+- Impact Matrix chart.
+
+### Main Chart
+
+Build:
+
+```txt
+Velocity vs Quality Scatter Plot
+```
+
+X-axis:
+
+- Story points or normalized velocity.
+
+Y-axis:
+
+- Bug injection rate or quality score.
+
+Tooltip:
+
+- Developer UUID.
+- Operational load.
+- Quality trend.
+- Risk flags.
+
+Click action:
+
+- Open developer dossier.
+
+### Acceptance Criteria
+
+- LOC is not shown as a primary metric.
+- Commit count is not ranked.
+- Quality and impact are visible.
+- Every metric has a tooltip explaining calculation.
+- Managers can drill down into evidence.
+
+---
+
+## Phase 4: AI Context and Dossier UI
+
+### Duration
+
+Weeks 7 to 10
+
+### Goal
+
+Automate qualitative review drafting.
+
+### Features
+
+- AI dossier generation.
+- Brag document generator.
+- PR sentiment analysis.
+- Collaboration classification.
+- Confidence levels.
+- Citation viewer.
+- Evidence drill-down.
+- Manager edit workflow.
+- Advisory-only labels.
+
+### UI Components
+
+#### AI Summary Card
+
+Shows:
+
+- Summary.
+- Confidence.
+- Citations.
+- Edit button.
+
+#### Citation Panel
+
+Shows:
+
+- PR link.
+- Commit link.
+- Ticket link.
+- Review comment link.
+- AI explanation.
+
+#### Manager Edit Panel
+
+Allows:
+
+- Edit summary.
+- Add human context.
+- Remove unfair AI statements.
+- Approve final draft.
+
+### Acceptance Criteria
+
+- AI output always includes citations.
+- AI output is clearly labeled advisory.
+- Manager must edit or confirm before finalizing.
+- Confidence level is visible.
+- Raw evidence is accessible.
+- No final HR decision is automated.
+
+---
+
+## Phase 5: Beta Testing and Shadow Mode
+
+### Duration
+
+Weeks 11 to 12
+
+### Goal
+
+Ensure system does not produce unfair or dystopian results.
+
+### Tasks
+
+- Run system on historical review cycle.
+- Compare AI recommendations with actual manager decisions.
+- Collect manager feedback.
+- Identify biased or misleading outputs.
+- Tune prompts and weights.
+- Test RBAC thoroughly.
+- Run accessibility audit.
+- Run security audit.
+
+### Deliverables
+
+- Shadow mode dashboard.
+- Calibration report.
+- Feedback form.
+- Bug list.
+- Prompt tuning report.
+- Final release checklist.
+
+---
+
+## Phase 6: Production Rollout
+
+### Duration
+
+2 weeks
+
+### Tasks
+
+- Deploy to production.
+- Enable audit logging.
+- Enable monitoring.
+- Train managers.
+- Train developers.
+- Publish internal documentation.
+- Enable support channel.
+- Roll out by team or department.
+
+### Deliverables
+
+- Production website.
+- Admin console.
+- User documentation.
+- Manager training guide.
+- Incident response plan.
+- Monitoring dashboards.
+
+---
+
+# 11. Detailed Sprint Plan
+
+## Sprint 1: Setup and Authentication
+
+### Tasks
+
+- Initialize Next.js repository.
+- Add TypeScript, Tailwind, ESLint, Prettier.
+- Set up CI pipeline.
+- Implement login page.
+- Integrate authentication.
+- Create protected route wrapper.
+- Create role-based access control helper.
+
+### Acceptance Criteria
+
+- User can log in.
+- User role is detected.
+- Unauthorized users cannot access protected pages.
+
+---
+
+## Sprint 2: Layout and Navigation
+
+### Tasks
+
+- Build app shell.
+- Build sidebar navigation.
+- Build top bar.
+- Create role-specific navigation.
+- Create reusable page container.
+- Create loading skeletons.
+- Create error boundaries.
+
+### Acceptance Criteria
+
+- Developer sees developer navigation.
+- Manager sees manager navigation.
+- Director sees director navigation.
+- Admin sees admin navigation.
+
+---
+
+## Sprint 3: API Client and Mock Data
+
+### Tasks
+
+- Create API client.
+- Add request/response types.
+- Add Zod validation.
+- Create mock data.
+- Build reusable hooks.
+- Add React Query setup.
+
+### Acceptance Criteria
+
+- Frontend can render mock data.
+- API layer is typed.
+- Loading and error states work.
+
+---
+
+## Sprint 4: Developer Dashboard
+
+### Tasks
+
+- Build impact summary card.
+- Build quality trend chart.
+- Build collaboration card.
+- Build context blindspot alerts.
+- Build brag document placeholder.
+
+### Acceptance Criteria
+
+- Developer sees only their own data.
+- Charts render correctly.
+- Data is understandable.
+- No team comparison is shown.
+
+---
+
+## Sprint 5: Manager Team Dashboard
+
+### Tasks
+
+- Build team summary cards.
+- Build team table.
+- Build team health widgets.
+- Build risk flag panel.
+- Build review pipeline status.
+
+### Acceptance Criteria
+
+- Manager sees only their team.
+- Team data is accurate.
+- Risk flags are visible.
+- Review statuses work.
+
+---
+
+## Sprint 6: Impact Matrix
+
+### Tasks
+
+- Build scatter plot.
+- Add tooltips.
+- Add quadrant labels.
+- Add filters.
+- Add click-through to developer dossier.
+- Add legend and explanation.
+
+### Acceptance Criteria
+
+- Impact Matrix renders from API data.
+- Each point is clickable.
+- Chart does not expose unauthorized data.
+- Chart explains what axes mean.
+
+---
+
+## Sprint 7: Developer Dossier
+
+### Tasks
+
+- Build dossier header.
+- Build AI summary card.
+- Build evidence table.
+- Build quality analysis panel.
+- Build collaboration panel.
+- Build context blindspot panel.
+- Build citation viewer.
+
+### Acceptance Criteria
+
+- Dossier shows evidence-backed insights.
+- AI confidence is visible.
+- Citations open raw evidence.
+- Manager can see rationale.
+
+---
+
+## Sprint 8: Review Editor
+
+### Tasks
+
+- Build editable review form.
+- Build manager notes.
+- Build approval checkbox.
+- Build export button.
+- Build audit event triggers.
+
+### Acceptance Criteria
+
+- Manager can edit AI draft.
+- Final approval requires human confirmation.
+- System records who approved.
+- Export produces clean review document.
+
+---
+
+## Sprint 9: Director Dashboard
+
+### Tasks
+
+- Build aggregate trend charts.
+- Build team comparison widgets.
+- Build glue engineer list.
+- Build retention risk panel.
+- Build calibration view.
+
+### Acceptance Criteria
+
+- Director sees aggregate data only.
+- No unauthorized individual data is visible.
+- Trends are filterable by time range.
+
+---
+
+## Sprint 10: Admin Console
+
+### Tasks
+
+- Build data source management.
+- Build sync status page.
+- Build identity mapping page.
+- Build user and role management.
+- Build audit log viewer.
+- Build AI settings page.
+
+### Acceptance Criteria
+
+- Admin can manage data sources.
+- Admin can see webhook failures.
+- Admin can manage roles.
+- Audit logs are searchable.
+
+---
+
+## Sprint 11: Security, Accessibility, and Performance
+
+### Tasks
+
+- Add accessibility audit.
+- Fix keyboard navigation issues.
+- Add screen reader labels.
+- Add rate limiting on frontend API calls.
+- Add caching.
+- Add error monitoring.
+- Add session timeout handling.
+- Add PII redaction checks.
+
+### Acceptance Criteria
+
+- Pages pass basic accessibility checks.
+- No PII leakage in frontend logs.
+- API errors are handled gracefully.
+- Dashboard loads quickly.
+
+---
+
+## Sprint 12: Beta and Shadow Mode
+
+### Tasks
+
+- Enable shadow mode flag.
+- Compare AI recommendations with historical manager decisions.
+- Add feedback widget.
+- Build calibration report.
+- Tune UI based on feedback.
+- Prepare release candidate.
+
+### Acceptance Criteria
+
+- Managers can provide feedback.
+- Admin can see AI drift or disagreement reports.
+- System can be tuned before full rollout.
+
+---
+
+# 12. UI Component Library
+
+## Core Components
+
+- Button
+- Card
+- Badge
+- Table
+- Tabs
+- Modal
+- Drawer
+- Tooltip
+- Dropdown
+- Form input
+- Date range picker
+- Filter bar
+- Skeleton loader
+- Empty state
+- Error state
+- Alert banner
+
+## Chart Components
+
+- Scatter plot
+- Line chart
+- Bar chart
+- Trend sparkline
+- Quadrant chart
+- Heatmap, optional
+
+## AI Components
+
+- AI summary card
+- Confidence badge
+- Citation list
+- Evidence viewer
+- AI recommendation panel
+- Manager feedback form
+- Advisory-only disclaimer
+
+## Admin Components
+
+- Data source status card
+- Sync log table
+- Identity mapping table
+- Role assignment form
+- Audit log table
+- Feature flag toggle
+
+---
+
+# 13. Security and Compliance Plan
+
+## Authentication
+
+- Use company SSO.
+- Enforce session expiration.
+- Use secure cookies.
+- Protect against CSRF.
+
+## Authorization
+
+- Enforce RBAC on frontend and backend.
+- Never rely only on hiding UI elements.
+- Validate every API request against user role and team scope.
+
+## Data Privacy
+
+- Use employee UUIDs in analytics where possible.
+- Strip PII before sending data to LLM.
+- Support local LLM for sensitive codebases.
+- Mask names in AI prompts.
+- Log data access.
+
+## Auditability
+
+Record:
+
+- Dossier generation.
+- Review edits.
+- Review approvals.
+- Data exports.
+- Permission changes.
+- Admin configuration changes.
+
+## Legal Safeguards
+
+The website should show:
+
+- “AI recommendations are advisory only.”
+- “Final decisions require human review.”
+- “Evidence must be reviewed before action.”
+
+The system should not:
+
+- Automatically terminate.
+- Automatically promote.
+- Automatically create PIPs.
+- Rank developers publicly.
+- Show gamified leaderboards.
+
+---
+
+# 14. Testing Plan
+
+## Unit Tests
+
+Test:
+
+- Utility functions.
+- Formatters.
+- RBAC helpers.
+- Chart data transformers.
+- Validation schemas.
+
+## Integration Tests
+
+Test:
+
+- API hooks.
+- Authentication flow.
+- Role-based redirects.
+- Dossier generation flow.
+- Review approval flow.
+
+## End-to-End Tests
+
+Use Playwright or Cypress.
+
+Test:
+
+- Developer login and dashboard.
+- Manager viewing team.
+- Manager generating dossier.
+- Manager editing and approving review.
+- Director viewing aggregate trends.
+- Admin managing users.
+
+## Accessibility Tests
+
+Test:
+
+- Keyboard navigation.
+- Screen reader labels.
+- Color contrast.
+- Chart accessibility.
+- Focus states.
+
+## Security Tests
+
+Test:
+
+- Unauthorized API access.
+- Cross-team data leakage.
+- PII leakage.
+- Session handling.
+- XSS protection.
+- CSRF protection.
+
+## Performance Tests
+
+Test:
+
+- Large team tables.
+- Large evidence lists.
+- Chart rendering with many data points.
+- API response times.
+- Frontend bundle size.
+
+---
+
+# 15. Deployment Plan
+
+## Environments
+
+### Local
+
+- Frontend with mock API.
+- Local backend if needed.
+
+### Development
+
+- Latest build.
+- Mock or staging data.
+
+### Staging
+
+- Production-like data.
+- Shadow mode enabled.
+- Full RBAC testing.
+
+### Production
+
+- Real data.
+- Strict RBAC.
+- Audit logging.
+- Monitoring.
+
+## CI/CD Pipeline
+
+Steps:
+
+1. Install dependencies.
+2. Lint code.
+3. Type check.
+4. Run unit tests.
+5. Run integration tests.
+6. Build Next.js app.
+7. Run accessibility checks.
+8. Deploy to staging.
+9. Run E2E tests.
+10. Deploy to production after approval.
+
+## Monitoring
+
+Use:
+
+- Sentry for errors.
+- OpenTelemetry for traces.
+- Prometheus/Grafana for metrics.
+- Audit log dashboard.
+- API latency monitoring.
+
+---
+
+# 16. Success Metrics for the Website
+
+Based on the specification, success means:
+
+## A. Reduction in Review Time
+
+Target:
+
+- Managers spend 50% less time writing first-draft reviews.
+
+Measurement:
+
+- Time from “generate dossier” to “manager approved.”
+
+## B. Retention of Glue Engineers
+
+Target:
+
+- Identify at least 2 overlooked engineers per quarter.
+
+Measurement:
+
+- Engineers recognized for mentorship, infrastructure, reliability, or unblocking.
+
+## C. Decreased PIP Appeals
+
+Target:
+
+- Fewer subjective disputes.
+
+Measurement:
+
+- Number of PIP appeals.
+- Manager confidence in evidence.
+- HR review feedback.
+
+## D. Trust in System
+
+Target:
+
+- Managers and developers trust the dashboard.
+
+Measurement:
+
+- User surveys.
+- AI recommendation acceptance rate.
+- Manager override rate.
+- Feedback comments.
+
+## E. Anti-Gaming Effectiveness
+
+Target:
+
+- No toxic metric gaming.
+
+Measurement:
+
+- No LOC leaderboard.
+- Low correlation between garbage commits and scores.
+- Quality metrics remain stable or improve.
+
+---
+
+# 17. Risk Mitigation in the Website
+
+## Risk 1: Developers Fear Surveillance
+
+Mitigation:
+
+- Show transparent metric definitions.
+- Let developers see their own data.
+- Emphasize impact, not volume.
+- Hide leaderboards.
+- Allow developers to add context.
+
+## Risk 2: AI Misinterprets Legacy Work
+
+Mitigation:
+
+- Show citations.
+- Allow manager override.
+- Show context blindspots.
+- Include legacy system flags.
+- Require human review.
+
+## Risk 3: Managers Overtrust AI
+
+Mitigation:
+
+- Show confidence levels.
+- Show advisory-only banners.
+- Require human reasoning before approval.
+- Hide final HR action automation.
+
+## Risk 4: PII Leakage
+
+Mitigation:
+
+- Anonymize before LLM.
+- Use UUIDs.
+- Restrict access.
+- Audit data views.
+- Support local LLM.
+
+## Risk 5: Metric Gaming
+
+Mitigation:
+
+- Exclude LOC.
+- Filter boilerplate.
+- Detect squashed commits.
+- Measure defect injection.
+- Measure collaboration and quality.
+
+---
+
+# 18. Recommended MVP Scope
+
+If building quickly, start with this MVP:
+
+## MVP Pages
+
+1. Login.
+2. Developer dashboard.
+3. Manager team dashboard.
+4. Developer detail page.
+5. Evidence viewer.
+6. Basic AI dossier page.
+7. Admin data source status page.
+
+## MVP Charts
+
+1. Velocity vs Quality scatter plot.
+2. Quality trend line.
+3. Collaboration summary card.
+4. Risk flag panel.
+
+## MVP AI Features
+
+1. Generate dossier.
+2. Show citations.
+3. Show confidence.
+4. Allow manager edit.
+5. Require human approval.
+
+## MVP Exclusions
+
+Do not build initially:
+
+- Public leaderboards.
+- Automatic HR decisions.
+- Real-time punitive alerts.
+- Individual comparison rankings.
+- Complex predictive attrition scores.
+
+---
+
+# 19. Suggested Team
+
+## Core Team
+
+- 1 Product Manager
+- 1 Product Designer
+- 2 Frontend Engineers
+- 2 Backend Engineers
+- 1 AI/ML Engineer
+- 1 Data Engineer
+- 1 QA Engineer
+- 1 Security/Compliance reviewer, part-time
+
+## Optional
+
+- 1 DevOps engineer
+- 1 Technical writer
+- 1 HR/legal advisor
+
+---
+
+# 20. Final Build Checklist
+
+## Authentication and RBAC
+
+- [ ] SSO login works.
+- [ ] Role detection works.
+- [ ] Route guards work.
+- [ ] API authorization works.
+- [ ] Audit logging works.
+
+## Developer Dashboard
+
+- [ ] Developer sees own data only.
+- [ ] Impact summary works.
+- [ ] Quality trend works.
+- [ ] Collaboration card works.
+- [ ] Brag document generator works.
+
+## Manager Dashboard
+
+- [ ] Team summary works.
+- [ ] Impact Matrix works.
+- [ ] Risk flags work.
+- [ ] Developer dossier works.
+- [ ] Evidence drill-down works.
+
+## AI Features
+
+- [ ] Dossier generation works.
+- [ ] Citations appear.
+- [ ] Confidence levels appear.
+- [ ] Advisory-only label appears.
+- [ ] Manager can edit.
+- [ ] Manager approval required.
+
+## Admin Console
+
+- [ ] Data sources visible.
+- [ ] Sync status visible.
+- [ ] Identity mapping works.
+- [ ] User roles work.
+- [ ] Audit logs visible.
+
+## Security
+
+- [ ] No PII leakage.
+- [ ] No cross-team data leakage.
+- [ ] Secure cookies.
+- [ ] CSRF protection.
+- [ ] API rate limiting.
+
+## Quality
+
+- [ ] Unit tests pass.
+- [ ] E2E tests pass.
+- [ ] Accessibility checks pass.
+- [ ] Performance checks pass.
+- [ ] Staging shadow mode completed.
+
+---
+
+# 21. Recommended Timeline Summary
+
+| Phase | Duration | Outcome |
+|---|---:|---|
+| Planning and Design | 1 week | Wireframes, API contracts, RBAC matrix |
+| Frontend Foundation | 1–2 weeks | Auth, layout, routing, API client |
+| Dumb Dashboard | Weeks 1–3 | Basic telemetry dashboard |
+| Anti-Gaming Engine UI | Weeks 4–6 | Impact Matrix, quality metrics |
+| AI Dossier UI | Weeks 7–10 | RAG-powered dossiers, citations |
+| Beta and Shadow Mode | Weeks 11–12 | Calibration, feedback, tuning |
+| Production Rollout | 2 weeks | Live system, training, monitoring |
+
+Total estimated timeline:
+
+```txt
+12 to 14 weeks for a production-ready beta
+```
+
+---
+
+# 22. Final Recommendation
+
+Build the website as a **secure, role-based Next.js dashboard** that presents engineering intelligence through evidence-backed visualizations and AI-assisted dossiers.
+
+The most important implementation rule is:
+
+> The website should never present AI output as a final judgment. It should always show evidence, confidence, context, and require human manager confirmation before any review decision is finalized.

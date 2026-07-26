@@ -1177,36 +1177,11 @@
     // ═══════════════════════════════════════════════════════
     const AI_PRINCIPLE = 'AI analysis suggests \u2014 manager decides.';
 
-    const DEVS = [
-      { uuid:'eng-a3f9', team:'Platform', sp:21, defect:0.05, reviewed:14, ast:342, cxDelta:-12, sonar:94, coverage:'+3.2%', prevSP:17, prevDefect:0.08 },
-      { uuid:'eng-b72c', team:'Frontend', sp:18, defect:0.12, reviewed:9, ast:218, cxDelta:+8, sonar:78, coverage:'-1.1%', prevSP:15, prevDefect:0.15 },
-      { uuid:'eng-d4e1', team:'Platform', sp:26, defect:0.03, reviewed:18, ast:489, cxDelta:-24, sonar:97, coverage:'+5.7%', prevSP:22, prevDefect:0.05 },
-      { uuid:'eng-f08a', team:'Infra', sp:8, defect:0.22, reviewed:4, ast:97, cxDelta:+15, sonar:64, coverage:'-2.4%', prevSP:19, prevDefect:0.07, onCall:true },
-      { uuid:'eng-c5b3', team:'Frontend', sp:15, defect:0.08, reviewed:11, ast:276, cxDelta:-6, sonar:88, coverage:'+2.0%', prevSP:14, prevDefect:0.09 },
-      { uuid:'eng-e917', team:'Platform', sp:22, defect:0.14, reviewed:7, ast:310, cxDelta:+11, sonar:72, coverage:'+0.8%', prevSP:20, prevDefect:0.11 },
-      { uuid:'eng-8a2d', team:'Infra', sp:12, defect:0.06, reviewed:16, ast:184, cxDelta:-18, sonar:91, coverage:'+4.1%', prevSP:10, prevDefect:0.08 },
-      { uuid:'eng-1fc6', team:'Frontend', sp:10, defect:0.18, reviewed:5, ast:143, cxDelta:+4, sonar:69, coverage:'-0.5%', prevSP:12, prevDefect:0.14 },
-    ];
+    let DEVS = [];
 
-    const SHADOW = [
-      { uuid:'eng-a3f9', ai:'Exceeds', manager:'Exceeds', delta:0, reason:'' },
-      { uuid:'eng-b72c', ai:'Meets', manager:'Meets', delta:0, reason:'' },
-      { uuid:'eng-d4e1', ai:'Exceeds', manager:'Exceeds', delta:0, reason:'' },
-      { uuid:'eng-f08a', ai:'Below', manager:'Meets', delta:1, reason:'On-call 2 of 6 sprints. Output reflects incident load, not low effort.' },
-      { uuid:'eng-c5b3', ai:'Meets', manager:'Exceeds', delta:1, reason:'Glue engineer. A11y work unblocked 3 teams — not captured in SP.' },
-      { uuid:'eng-e917', ai:'Meets', manager:'Meets', delta:0, reason:'' },
-      { uuid:'eng-8a2d', ai:'Meets', manager:'Exceeds', delta:1, reason:'Highest review count. Mentorship impact underweighted by AI.' },
-      { uuid:'eng-1fc6', ai:'Below', manager:'Below', delta:0, reason:'' },
-    ];
+    let SHADOW = [];
 
-    const EVIDENCE = [
-      { type:'pr', ref:'PR #1247', desc:'Rate limiter middleware' },
-      { type:'pr', ref:'PR #1231', desc:'Auth token flow refactor' },
-      { type:'jira', ref:'PLAT-892', desc:'SSO integration unblocked' },
-      { type:'commit', ref:'a3f9e7c', desc:'Config schema migration' },
-      { type:'pr', ref:'PR #1252', desc:'Shared validation library' },
-      { type:'jira', ref:'PLAT-901', desc:'14 PRs reviewed (tracked)' },
-    ];
+    let EVIDENCE = [];
 
     const STEP_NAMES = ['View Dossier','Review Evidence','Add Context','Select Outcome','Confirm'];
 
@@ -1221,9 +1196,24 @@
     let flaggedDevs = new Set();
     let reviewState = {}; // keyed by uuid
 
-    DEVS.forEach(d => {
-      reviewState[d.uuid] = { step:1, dossierViewed:false, evidenceReviewed:false, context:'', rating:null, confirmed:false, saved:false };
-    });
+    async function initConsole() {
+      try {
+        const res = await fetch('/api/metrics/console');
+        if (res.ok) {
+          const data = await res.json();
+          DEVS = data.devs || [];
+          SHADOW = data.shadow || [];
+          EVIDENCE = data.evidence || [];
+        }
+      } catch (err) {
+        console.error('Failed to load console metrics:', err);
+      }
+      DEVS.forEach(d => {
+        reviewState[d.uuid] = { step:1, dossierViewed:false, evidenceReviewed:false, context:'', rating:null, confirmed:false, saved:false };
+      });
+    }
+
+    initConsole();
 
     // ═══════════════════════════════════════════════════════
     // Role Management

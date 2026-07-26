@@ -799,153 +799,8 @@
   </main>
 
   <script>
-    // ── Mock Data ──────────────────────────────────────────
+    let DEVELOPERS = [];
 
-    const DEVELOPERS = [
-      {
-        uuid: 'eng-a3f9', team: 'platform',
-        storyPoints: 21, defectRate: 0.05, prsReviewed: 14,
-        astChanges: 342, complexityDelta: -12, coverageDelta: +3.2, sonarScore: 94, defectRateVal: 0.05,
-        prs: [
-          { name: 'Refactor auth token flow', ast: 87, boilerplate: false },
-          { name: 'Add rate limiter middleware', ast: 124, boilerplate: false },
-          { name: 'Update OpenAPI spec v3', ast: 18, boilerplate: true },
-          { name: 'Fix race condition in cache', ast: 63, boilerplate: false },
-          { name: 'Migrate config schema', ast: 50, boilerplate: false },
-        ],
-        incidents: [],
-        onCall: false,
-        squashes: [
-          { title: 'Auth refactor (4 commits → 1)', count: 4 },
-          { title: 'Rate limiter iteration (6 commits → 1)', count: 6 },
-        ],
-        spFiltered: 18,
-      },
-      {
-        uuid: 'eng-b72c', team: 'frontend',
-        storyPoints: 18, defectRate: 0.12, prsReviewed: 9,
-        astChanges: 218, complexityDelta: +8, coverageDelta: -1.1, sonarScore: 78, defectRateVal: 0.12,
-        prs: [
-          { name: 'Dashboard chart component', ast: 94, boilerplate: false },
-          { name: 'Fix tooltip z-index', ast: 12, boilerplate: false },
-          { name: 'Add storybook configs', ast: 8, boilerplate: true },
-          { name: 'Refactor sidebar state', ast: 67, boilerplate: false },
-        ],
-        incidents: [],
-        onCall: false,
-        squashes: [
-          { title: 'Chart iterations (3 commits → 1)', count: 3 },
-        ],
-        spFiltered: 16,
-      },
-      {
-        uuid: 'eng-d4e1', team: 'platform',
-        storyPoints: 26, defectRate: 0.03, prsReviewed: 18,
-        astChanges: 489, complexityDelta: -24, coverageDelta: +5.7, sonarScore: 97, defectRateVal: 0.03,
-        prs: [
-          { name: 'Rewrite query optimizer', ast: 201, boilerplate: false },
-          { name: 'Extract shared validation lib', ast: 134, boilerplate: false },
-          { name: 'Remove dead code paths', ast: 78, boilerplate: false },
-          { name: 'Add integration test suite', ast: 56, boilerplate: false },
-          { name: 'Update CI matrix config', ast: 10, boilerplate: true },
-          { name: 'Simplify error handler chain', ast: 10, boilerplate: false },
-        ],
-        incidents: [],
-        onCall: false,
-        squashes: [
-          { title: 'Query optimizer (11 commits → 2)', count: 11 },
-          { title: 'Validation lib (5 commits → 1)', count: 5 },
-        ],
-        spFiltered: 24,
-      },
-      {
-        uuid: 'eng-f08a', team: 'infra',
-        storyPoints: 8, defectRate: 0.22, prsReviewed: 4,
-        astChanges: 97, complexityDelta: +15, coverageDelta: -2.4, sonarScore: 64, defectRateVal: 0.22,
-        prs: [
-          { name: 'Add monitoring sidecar', ast: 43, boilerplate: false },
-          { name: 'Patch TLS cert rotation', ast: 31, boilerplate: false },
-          { name: 'Update Helm values', ast: 6, boilerplate: true },
-        ],
-        incidents: [
-          { id: 'INC-4821', desc: 'P1 — DNS failover escalation' },
-          { id: 'INC-4833', desc: 'P2 — Certificate expiry alert' },
-        ],
-        onCall: true,
-        squashes: [],
-        spFiltered: 6,
-      },
-      {
-        uuid: 'eng-c5b3', team: 'frontend',
-        storyPoints: 15, defectRate: 0.08, prsReviewed: 11,
-        astChanges: 276, complexityDelta: -6, coverageDelta: +2.0, sonarScore: 88, defectRateVal: 0.08,
-        prs: [
-          { name: 'Accessible modal component', ast: 82, boilerplate: false },
-          { name: 'Keyboard nav for data grid', ast: 105, boilerplate: false },
-          { name: 'Update i18n strings', ast: 14, boilerplate: true },
-          { name: 'Fix focus trap edge case', ast: 47, boilerplate: false },
-          { name: 'Add ARIA live regions', ast: 28, boilerplate: false },
-        ],
-        incidents: [],
-        onCall: false,
-        squashes: [
-          { title: 'Modal a11y (7 commits → 2)', count: 7 },
-        ],
-        spFiltered: 13,
-      },
-      {
-        uuid: 'eng-e917', team: 'platform',
-        storyPoints: 22, defectRate: 0.14, prsReviewed: 7,
-        astChanges: 310, complexityDelta: +11, coverageDelta: +0.8, sonarScore: 72, defectRateVal: 0.14,
-        prs: [
-          { name: 'Event sourcing prototype', ast: 156, boilerplate: false },
-          { name: 'Add saga orchestrator', ast: 98, boilerplate: false },
-          { name: 'Wire up projections', ast: 42, boilerplate: false },
-          { name: 'Scaffold CQRS boilerplate', ast: 14, boilerplate: true },
-        ],
-        incidents: [],
-        onCall: false,
-        squashes: [
-          { title: 'Event sourcing (9 commits → 2)', count: 9 },
-        ],
-        spFiltered: 19,
-      },
-      {
-        uuid: 'eng-8a2d', team: 'infra',
-        storyPoints: 12, defectRate: 0.06, prsReviewed: 16,
-        astChanges: 184, complexityDelta: -18, coverageDelta: +4.1, sonarScore: 91, defectRateVal: 0.06,
-        prs: [
-          { name: 'Consolidate deploy scripts', ast: 72, boilerplate: false },
-          { name: 'Remove legacy provisioner', ast: 54, boilerplate: false },
-          { name: 'Add canary release gate', ast: 38, boilerplate: false },
-          { name: 'Update Terraform modules', ast: 12, boilerplate: true },
-          { name: 'Simplify rollback procedure', ast: 8, boilerplate: false },
-        ],
-        incidents: [],
-        onCall: false,
-        squashes: [
-          { title: 'Deploy consolidation (4 commits → 1)', count: 4 },
-        ],
-        spFiltered: 10,
-      },
-      {
-        uuid: 'eng-1fc6', team: 'frontend',
-        storyPoints: 10, defectRate: 0.18, prsReviewed: 5,
-        astChanges: 143, complexityDelta: +4, coverageDelta: -0.5, sonarScore: 69, defectRateVal: 0.18,
-        prs: [
-          { name: 'Add animation library', ast: 61, boilerplate: false },
-          { name: 'Page transition effects', ast: 52, boilerplate: false },
-          { name: 'Add Lottie loader config', ast: 9, boilerplate: true },
-          { name: 'Fix animation memory leak', ast: 21, boilerplate: false },
-        ],
-        incidents: [
-          { id: 'INC-4840', desc: 'P3 — Animation jank on Safari' },
-        ],
-        onCall: true,
-        squashes: [],
-        spFiltered: 8,
-      },
-    ];
 
     // ── Scatter Plot ──────────────────────────────────────
 
@@ -1306,8 +1161,19 @@
 
     // ── Init ──────────────────────────────────────────────
 
-    renderScatterPlot();
-    renderQualityTable();
+    (async function initDashboard() {
+      try {
+        const res = await fetch('/api/metrics/impact');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        DEVELOPERS = await res.json();
+      } catch (err) {
+        console.error('Failed to load impact metrics:', err);
+        document.querySelector('.content').insertAdjacentHTML('afterbegin',
+          `<div style="padding:16px 20px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:8px;margin-bottom:16px;color:#f87171;font-size:0.85rem;">⚠️ Could not load metrics from server. Using empty dataset. <button onclick="location.reload()" style="margin-left:8px;padding:2px 10px;border-radius:4px;border:1px solid rgba(239,68,68,0.3);background:transparent;color:inherit;cursor:pointer;">Retry</button></div>`);
+      }
+      renderScatterPlot();
+      renderQualityTable();
+    })();
   </script>
 </body>
 </html>

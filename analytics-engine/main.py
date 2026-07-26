@@ -53,11 +53,11 @@ def process_github_event(event_data):
         ast_summary = analyze_complexity(event_data, return_details=True)
         complexity_delta = ast_summary["cyclomatic_delta"]
         
-        # Analyze Quality via SonarQube
+        # Analyze quality via SonarQube + defect injection via Jira
         from sonar_client import analyze_quality
         quality_metrics = analyze_quality(event_data)
         
-        # Store metrics (scalar complexity_delta kept for backward compat)
+        # Store metrics (scalar fields kept for backward compat)
         metrics = {
             'employee_uuid': employee_uuid,
             'source': 'github',
@@ -65,6 +65,8 @@ def process_github_event(event_data):
             'complexity_delta': complexity_delta,
             'ast_metrics': ast_summary,
             'quality': quality_metrics,
+            'bugs_injected': quality_metrics.get('bugs_injected', 0),
+            'sonar_available': quality_metrics.get('sonar_available', False),
             'timestamp': event_data.get('timestamp')
         }
         metrics_col.insert_one(metrics)
@@ -82,18 +84,28 @@ def process_jira_event(event_data):
     
     if 'issue_updated' in event_type:
         from velocity_calc import calculate_velocity
-        velocity_delta = calculate_velocity(event_data)
+        velocity_result = calculate_velocity(event_data)
+        effective_points = velocity_result.get('effective_points', 0)
         
-        if velocity_delta > 0:
+        if effective_points > 0:
             metrics = {
                 'employee_uuid': employee_uuid,
                 'source': 'jira',
                 'event_type': event_type,
-                'velocity_delta': velocity_delta,
+                'velocity_delta': effective_points,
+                'velocity_metrics': velocity_result,
+                'functional_ratio': velocity_result.get('functional_ratio', 1.0),
+                'discount_factor': velocity_result.get('discount_factor', 1.0),
+                'git_available': velocity_result.get('git_available', False),
                 'timestamp': event_data.get('timestamp')
             }
             metrics_col.insert_one(metrics)
-            logger.info(f"Updated velocity for {employee_uuid}: {velocity_delta}")
+            logger.info(
+                f"Updated velocity for {employee_uuid}: "
+                f"effective={effective_points} "
+                f"(raw={velocity_result.get('raw_story_points', 0)}, "
+                f"discount={velocity_result.get('discount_factor', 1.0)})"
+            )
 
 def callback(ch, method, properties, body):
     try:
