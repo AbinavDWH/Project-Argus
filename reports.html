@@ -640,6 +640,7 @@
       const circ = 2 * Math.PI * 24;
       const off = circ - (s.healthScore / 100) * circ;
 
+      const repoUrl = r.repo.url || `https://github.com/${r.repo.owner}/${r.repo.name}`;
       $el('reportHero').innerHTML = `
         <div class="report-hero">
           <div class="report-hero-content">
@@ -654,14 +655,20 @@
                 <span>Saved: ${new Date(r.createdAt).toLocaleDateString()}</span>
               </div>
             </div>
-            <div class="hero-health">
-              <div>
-                <div class="hero-health-ring">
-                  <svg viewBox="0 0 56 56"><circle class="ring-bg" cx="28" cy="28" r="24"/><circle class="ring-fill" cx="28" cy="28" r="24" stroke="${hColor}" stroke-dasharray="${circ}" stroke-dashoffset="${off}"/></svg>
-                  <div class="ring-val">${s.healthScore}</div>
+            <div style="display:flex; align-items:center; gap:20px;">
+              <a href="manager-dashboard.html?repoUrl=${encodeURIComponent(repoUrl)}" style="display:inline-flex; align-items:center; gap:8px; padding:8px 16px; background:#8B5CF6; color:#fff; font-weight:600; font-size:0.82rem; border-radius:8px; text-decoration:none;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                📊 View in Manager Dashboard
+              </a>
+              <div class="hero-health">
+                <div>
+                  <div class="hero-health-ring">
+                    <svg viewBox="0 0 56 56"><circle class="ring-bg" cx="28" cy="28" r="24"/><circle class="ring-fill" cx="28" cy="28" r="24" stroke="${hColor}" stroke-dasharray="${circ}" stroke-dashoffset="${off}"/></svg>
+                    <div class="ring-val">${s.healthScore}</div>
+                  </div>
                 </div>
+                <div class="hero-health-label">Health<br>Score</div>
               </div>
-              <div class="hero-health-label">Health<br>Score</div>
             </div>
           </div>
         </div>

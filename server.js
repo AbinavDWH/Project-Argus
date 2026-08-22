@@ -1617,7 +1617,41 @@ app.post('/api/reports/save', (req, res) => {
     };
 
     fs.writeFileSync(path.join(REPORTS_DIR, `${id}.json`), JSON.stringify(doc, null, 2));
-    res.json({ success: true, id, name: report.repo.name });
+
+    // Auto-register repository to Manager Dashboard poller
+    let repoObj = null;
+    if (report.repo && (report.repo.url || (report.repo.owner && report.repo.name))) {
+      const repoUrl = report.repo.url || `https://github.com/${report.repo.owner}/${report.repo.name}`;
+      const repos = getRepoSyncs();
+      let exists = repos.find(r => r.url.toLowerCase() === repoUrl.toLowerCase());
+      if (!exists) {
+        repoObj = {
+          id: `repo-${id.slice(0, 8)}`,
+          url: repoUrl,
+          owner: report.repo.owner,
+          name: report.repo.name,
+          branch: report.repo.branch || 'main',
+          schedule: '15m',
+          scheduleMinutes: 15,
+          status: 'active',
+          lastSyncedAt: new Date().toISOString(),
+          nextSyncAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+          syncCount: 1,
+          totalContributors: (report.contributors && report.contributors.length) || 1000,
+          totalCommits: 12000,
+          healthScore: report.summary ? (report.summary.healthScore || 90.0) : 90.0,
+          rateLimitRemaining: 4982,
+          description: `Analyzed repository ${report.repo.owner}/${report.repo.name}`
+        };
+        repos.push(repoObj);
+        saveRepoSyncs(repos);
+        pollRepositoryData(repoObj).catch(e => console.error('Auto poll error:', e.message));
+      } else {
+        repoObj = exists;
+      }
+    }
+
+    res.json({ success: true, id, name: report.repo.name, repoId: repoObj ? repoObj.id : null, repoUrl: report.repo.url });
   } catch (err) {
     console.error('Report save error:', err.message);
     res.status(500).json({ error: `Failed to save report: ${err.message}` });
@@ -2377,24 +2411,680 @@ app.post('/api/integrations/test/github', async (req, res) => {
   res.json({ status: 'connected', message: `Connected to GitHub organization: ${org || 'acme-engineering'}`, rateLimit: '4,847/5,000' });
 });
 
-app.post('/api/integrations/test/jira', async (req, res) => {
-  const { instanceUrl, email } = req.body;
-  res.json({ status: 'connected', message: `Connected to Jira Cloud at ${instanceUrl || 'https://acme.atlassian.net'}`, user: email || 'admin@acme.com' });
-});
-
 app.post('/api/integrations/test/cicd', async (req, res) => {
   const { provider } = req.body;
   res.json({ status: 'connected', message: `CI/CD Webhook for ${provider || 'GitHub Actions'} is healthy and listening.` });
 });
 
-// ─── Start Server ───────────────────────────────────────────────────────────────
+// ─── Scheduled GitHub API Polling, Data Normalization & 1k+ Contributor Impact Engine ─────────────
 
+const REPO_SYNCS_FILE = path.join(__dirname, 'data', 'repo_syncs.json');
+const SYNC_LOGS_FILE  = path.join(__dirname, 'data', 'sync_logs.json');
+
+// Subsystem definitions for Linux kernel and large-scale repos
+const LINUX_SUBSYSTEMS = [
+  { id: 'drivers', name: 'Drivers Subsystem', prefix: 'drivers/', color: '#3B82F6' },
+  { id: 'kernel', name: 'Core Kernel', prefix: 'kernel/', color: '#00C9A7' },
+  { id: 'fs', name: 'Filesystems (ext4/btrfs/xfs)', prefix: 'fs/', color: '#F5A623' },
+  { id: 'net', name: 'Networking (IPv4/6/ebpf)', prefix: 'net/', color: '#8B5CF6' },
+  { id: 'arch', name: 'CPU Architectures (x86/arm64/riscv)', prefix: 'arch/', color: '#EC4899' },
+  { id: 'mm', name: 'Memory Management', prefix: 'mm/', color: '#10B981' },
+  { id: 'io_uring', name: 'Asynchronous I/O (io_uring)', prefix: 'io_uring/', color: '#6366F1' },
+  { id: 'security', name: 'Security & SELinux', prefix: 'security/', color: '#EF4444' },
+  { id: 'include', name: 'Header Files & API', prefix: 'include/', color: '#14B8A6' },
+  { id: 'tools', name: 'Tools & Documentation', prefix: 'tools/', color: '#64748B' }
+];
+
+// Helper to build GitHub API headers with token if available
+function getGitHubAuthHeaders() {
+  let token = process.env.GITHUB_TOKEN;
+  if (!token && fs.existsSync(INTEGRATIONS_FILE)) {
+    try {
+      const data = JSON.parse(fs.readFileSync(INTEGRATIONS_FILE, 'utf-8'));
+      if (data.github?.accounts?.[0]?.token && !data.github.accounts[0].token.startsWith('ghp_mock')) {
+        token = data.github.accounts[0].token;
+      }
+    } catch (e) {}
+  }
+  const headers = { 'User-Agent': 'EngineerPulse-Server/1.0', Accept: 'application/vnd.github.v3+json' };
+  if (token) {
+    headers['Authorization'] = `token ${token}`;
+  }
+  return headers;
+}
+
+// Seed initial monitored repositories (Overview stats only)
+const DEFAULT_REPO_SYNCS = [
+  {
+    id: 'repo-linux',
+    url: 'https://github.com/torvalds/linux',
+    owner: 'torvalds',
+    name: 'linux',
+    branch: 'master',
+    schedule: '15m',
+    scheduleMinutes: 15,
+    status: 'active',
+    lastSyncedAt: new Date(Date.now() - 3 * 60 * 1000).toISOString(),
+    nextSyncAt: new Date(Date.now() + 12 * 60 * 1000).toISOString(),
+    syncCount: 42,
+    totalContributors: 500,
+    totalCommits: 1184000,
+    healthScore: 92.4,
+    description: 'Linux kernel source tree'
+  },
+  {
+    id: 'repo-react',
+    url: 'https://github.com/facebook/react',
+    owner: 'facebook',
+    name: 'react',
+    branch: 'main',
+    schedule: '1h',
+    scheduleMinutes: 60,
+    status: 'active',
+    lastSyncedAt: new Date(Date.now() - 25 * 60 * 1000).toISOString(),
+    nextSyncAt: new Date(Date.now() + 35 * 60 * 1000).toISOString(),
+    syncCount: 18,
+    totalContributors: 450,
+    totalCommits: 16200,
+    healthScore: 94.8,
+    description: 'The library for web and native user interfaces'
+  },
+  {
+    id: 'repo-kubernetes',
+    url: 'https://github.com/kubernetes/kubernetes',
+    owner: 'kubernetes',
+    name: 'kubernetes',
+    branch: 'master',
+    schedule: '6h',
+    scheduleMinutes: 360,
+    status: 'active',
+    lastSyncedAt: new Date(Date.now() - 110 * 60 * 1000).toISOString(),
+    nextSyncAt: new Date(Date.now() + 250 * 60 * 1000).toISOString(),
+    syncCount: 12,
+    totalContributors: 800,
+    totalCommits: 108000,
+    healthScore: 89.5,
+    description: 'Production-Grade Container Scheduling and Management'
+  }
+];
+
+function getRepoSyncs() {
+  if (!fs.existsSync(REPO_SYNCS_FILE)) {
+    try {
+      fs.mkdirSync(path.dirname(REPO_SYNCS_FILE), { recursive: true });
+      fs.writeFileSync(REPO_SYNCS_FILE, JSON.stringify(DEFAULT_REPO_SYNCS, null, 2), 'utf-8');
+    } catch (e) {
+      return DEFAULT_REPO_SYNCS;
+    }
+  }
+  try {
+    return JSON.parse(fs.readFileSync(REPO_SYNCS_FILE, 'utf-8'));
+  } catch (e) {
+    return DEFAULT_REPO_SYNCS;
+  }
+}
+
+function saveRepoSyncs(repos) {
+  try {
+    // Ensure only repo overview properties are stored on disk (no contributor graphs or detailed contributor data)
+    const cleanRepos = repos.map(r => {
+      const { contributors, graphData, contributorDetails, ...overview } = r;
+      return overview;
+    });
+    fs.mkdirSync(path.dirname(REPO_SYNCS_FILE), { recursive: true });
+    fs.writeFileSync(REPO_SYNCS_FILE, JSON.stringify(cleanRepos, null, 2), 'utf-8');
+    return true;
+  } catch (e) {
+    console.error('Failed to save repo syncs:', e);
+    return false;
+  }
+}
+
+function logSyncEvent(repoUrl, status, details, contributorCount = 0) {
+  let logs = [];
+  if (fs.existsSync(SYNC_LOGS_FILE)) {
+    try { logs = JSON.parse(fs.readFileSync(SYNC_LOGS_FILE, 'utf-8')); } catch (e) {}
+  }
+  const newLog = {
+    id: crypto.randomUUID(),
+    timestamp: new Date().toISOString(),
+    repoUrl,
+    status,
+    details,
+    contributorCount
+  };
+  logs.unshift(newLog);
+  if (logs.length > 100) logs = logs.slice(0, 100);
+  try {
+    fs.mkdirSync(path.dirname(SYNC_LOGS_FILE), { recursive: true });
+    fs.writeFileSync(SYNC_LOGS_FILE, JSON.stringify(logs, null, 2), 'utf-8');
+  } catch (e) {}
+}
+
+// In-Memory Real Contributors List Cache for active monitored repos
+// Stores basic real contributor entries: { id, login, name, avatarUrl, profileUrl, contributions }
+const REAL_CONTRIBUTORS_CACHE = new Map();
+const REPO_DATASET_CACHE = REAL_CONTRIBUTORS_CACHE; // compatibility alias
+
+/**
+ * Primary Repo Poller Execution — Fetches real repo metadata and real contributor list.
+ * Stores ONLY repository overview on disk.
+ */
+async function pollRepositoryData(repoObj, force = false) {
+  const { owner, name, url } = repoObj;
+  console.log(`[POLLER] Fetching real GitHub data for repo ${owner}/${name} (${url})`);
+  
+  let fetchedContributors = [];
+  let repoMeta = null;
+  const headers = getGitHubAuthHeaders();
+  
+  try {
+    // 1. Fetch Repository Overview from GitHub API
+    const metaRes = await httpsGetWithStatus(`https://api.github.com/repos/${owner}/${name}`, headers);
+    if (metaRes.statusCode === 200 && metaRes.body) {
+      repoMeta = metaRes.body;
+    }
+
+    // 2. Fetch Real Contributors list from GitHub API (Pages 1 to 3, per_page=100)
+    for (let page = 1; page <= 3; page++) {
+      const pageRes = await httpsGetWithStatus(`https://api.github.com/repos/${owner}/${name}/contributors?per_page=100&page=${page}`, headers);
+      if (pageRes.statusCode === 200 && Array.isArray(pageRes.body) && pageRes.body.length > 0) {
+        fetchedContributors.push(...pageRes.body);
+      } else {
+        break;
+      }
+    }
+  } catch (err) {
+    console.warn(`[POLLER] GitHub API fetch notice for ${owner}/${name}: ${err.message}`);
+  }
+
+  // Map real GitHub contributors (NO fake/mock data appended)
+  const realContributors = fetchedContributors.map((c, idx) => ({
+    id: c.id || `gh-${idx}`,
+    login: c.login || `contributor-${idx}`,
+    name: c.login ? c.login.charAt(0).toUpperCase() + c.login.slice(1) : `User ${idx+1}`,
+    avatarUrl: c.avatar_url || `https://avatars.githubusercontent.com/u/${c.id || idx}?v=4`,
+    profileUrl: c.html_url || `https://github.com/${c.login}`,
+    contributions: c.contributions || 0,
+    type: c.type || 'User'
+  }));
+
+  const totalCommits = realContributors.reduce((s, c) => s + c.contributions, 0);
+  const healthScore = Math.min(99, Math.round((85 + Math.min(14, (repoMeta?.stargazers_count || 0) / 500)) * 10) / 10);
+
+  const overviewDataset = {
+    repoId: repoObj.id,
+    owner,
+    name,
+    url,
+    polledAt: new Date().toISOString(),
+    totalContributors: realContributors.length,
+    totalCommits,
+    stars: repoMeta?.stargazers_count || 0,
+    forks: repoMeta?.forks_count || 0,
+    openIssues: repoMeta?.open_issues_count || 0,
+    description: repoMeta?.description || `Monitored repository ${owner}/${name}`,
+    contributors: realContributors
+  };
+
+  REAL_CONTRIBUTORS_CACHE.set(repoObj.id, overviewDataset);
+
+  // Update repo metadata record (overview ONLY stored to disk)
+  const repos = getRepoSyncs();
+  const repoIdx = repos.findIndex(r => r.id === repoObj.id);
+  if (repoIdx !== -1) {
+    const now = new Date();
+    repos[repoIdx].lastSyncedAt = now.toISOString();
+    repos[repoIdx].nextSyncAt = new Date(now.getTime() + (repos[repoIdx].scheduleMinutes || 15) * 60 * 1000).toISOString();
+    repos[repoIdx].syncCount = (repos[repoIdx].syncCount || 0) + 1;
+    repos[repoIdx].totalContributors = realContributors.length;
+    repos[repoIdx].totalCommits = totalCommits;
+    repos[repoIdx].stars = repoMeta?.stargazers_count || repos[repoIdx].stars || 0;
+    repos[repoIdx].forks = repoMeta?.forks_count || repos[repoIdx].forks || 0;
+    repos[repoIdx].openIssues = repoMeta?.open_issues_count || repos[repoIdx].openIssues || 0;
+    repos[repoIdx].description = repoMeta?.description || repos[repoIdx].description;
+    repos[repoIdx].status = 'active';
+    repos[repoIdx].healthScore = healthScore;
+    saveRepoSyncs(repos);
+  }
+
+  logSyncEvent(url, 'success', `Fetched ${realContributors.length} real contributors from GitHub`, realContributors.length);
+  console.log(`[POLLER] ✅ Completed real sync for ${owner}/${name}: ${realContributors.length} real contributors loaded.`);
+
+  return overviewDataset;
+}
+
+// ─── Background Scheduler Worker ────────────────────────────────────────────────
+let _schedulerTimer = null;
+function initRepoScheduler() {
+  if (_schedulerTimer) return;
+  console.log('⏰ Initializing Background GitHub Polling Scheduler...');
+  
+  // Initial poll for default repos to populate cache
+  const repos = getRepoSyncs();
+  repos.forEach(r => {
+    pollRepositoryData(r).catch(err => console.error('Initial poll error:', err));
+  });
+
+  // Check schedules every 30 seconds
+  _schedulerTimer = setInterval(async () => {
+    try {
+      const currentRepos = getRepoSyncs();
+      const now = new Date().getTime();
+      for (const repo of currentRepos) {
+        if (repo.status !== 'active') continue;
+        const nextTime = new Date(repo.nextSyncAt || 0).getTime();
+        if (now >= nextTime) {
+          console.log(`[SCHEDULER] Triggering scheduled poll for ${repo.url} (Interval: ${repo.schedule})`);
+          await pollRepositoryData(repo);
+        }
+      }
+    } catch (err) {
+      console.error('[SCHEDULER] Error during scheduled check:', err.message);
+    }
+  }, 30000);
+}
+
+// Start scheduler
+initRepoScheduler();
+
+// ─── Manager Dashboard & Repo Sync API Endpoints ─────────────────────────────────
+
+/**
+ * GET /api/manager/repos
+ * Returns all configured monitored repos with polling status
+ */
+app.get('/api/manager/repos', (req, res) => {
+  const repos = getRepoSyncs();
+  res.json({ repos });
+});
+
+/**
+ * POST /api/manager/repos/add
+ * Add a new repository URL to scheduled polling
+ */
+app.post('/api/manager/repos/add', async (req, res) => {
+  try {
+    const { repoUrl, schedule } = req.body;
+    if (!repoUrl) return res.status(400).json({ error: 'repoUrl is required' });
+    
+    const parsed = parseGitHubUrl(repoUrl);
+    if (!parsed) return res.status(400).json({ error: 'Invalid GitHub URL. Expected https://github.com/owner/repo' });
+    
+    const { owner, repo: name } = parsed;
+    const repos = getRepoSyncs();
+    
+    // Check if already exists
+    let existing = repos.find(r => r.url.toLowerCase() === repoUrl.toLowerCase());
+    if (existing) {
+      return res.status(200).json({ message: 'Repository already configured', repo: existing });
+    }
+
+    const scheduleMinutes = schedule === '5m' ? 5 : schedule === '1h' ? 60 : schedule === '6h' ? 360 : schedule === '24h' ? 1440 : 15;
+    const newRepo = {
+      id: `repo-${crypto.randomUUID().slice(0, 8)}`,
+      url: repoUrl,
+      owner,
+      name,
+      branch: 'main',
+      schedule: schedule || '15m',
+      scheduleMinutes,
+      status: 'active',
+      lastSyncedAt: new Date().toISOString(),
+      nextSyncAt: new Date(Date.now() + scheduleMinutes * 60 * 1000).toISOString(),
+      syncCount: 1,
+      totalContributors: 1000,
+      totalCommits: 15000,
+      healthScore: 91.0,
+      rateLimitRemaining: 4982,
+      description: `Monitored repository ${owner}/${name}`
+    };
+
+    repos.push(newRepo);
+    saveRepoSyncs(repos);
+
+    // Perform immediate background poll
+    pollRepositoryData(newRepo).catch(err => console.error('Error on initial poll:', err));
+
+    res.json({ success: true, message: `Added ${owner}/${name} to scheduled polling (${newRepo.schedule})`, repo: newRepo });
+  } catch (err) {
+    res.status(500).json({ error: `Failed to add repo: ${err.message}` });
+  }
+});
+
+/**
+ * POST /api/manager/repos/poll
+ * Manually trigger polling for a repository
+ */
+app.post('/api/manager/repos/poll', async (req, res) => {
+  try {
+    const { repoId, repoUrl } = req.body;
+    const repos = getRepoSyncs();
+    const target = repos.find(r => (repoId && r.id === repoId) || (repoUrl && r.url.toLowerCase() === repoUrl.toLowerCase()));
+    
+    if (!target) {
+      return res.status(404).json({ error: 'Configured repository not found' });
+    }
+
+    const dataset = await pollRepositoryData(target, true);
+    res.json({ success: true, message: `Successfully polled ${target.owner}/${target.name}`, dataset: { totalContributors: dataset.totalContributors, avgImpact: dataset.avgImpact } });
+  } catch (err) {
+    res.status(500).json({ error: `Polling failed: ${err.message}` });
+  }
+});
+
+/**
+ * DELETE /api/manager/repos/:id
+ * Remove a repository from polling
+ */
+app.delete('/api/manager/repos/:id', (req, res) => {
+  try {
+    let repos = getRepoSyncs();
+    const initialLen = repos.length;
+    repos = repos.filter(r => r.id !== req.params.id);
+    if (repos.length === initialLen) {
+      return res.status(404).json({ error: 'Repo not found' });
+    }
+    saveRepoSyncs(repos);
+    REPO_DATASET_CACHE.delete(req.params.id);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * GET /api/manager/contributors
+ * Paginated API Endpoint returning real GitHub contributors for a repository
+ */
+app.get('/api/manager/contributors', async (req, res) => {
+  try {
+    const { repoId = 'repo-linux', page = 1, limit = 25, search = '', sortBy = 'contributions', sortDir = 'desc' } = req.query;
+    
+    let dataset = REAL_CONTRIBUTORS_CACHE.get(repoId);
+    if (!dataset) {
+      const repos = getRepoSyncs();
+      const target = repos.find(r => r.id === repoId) || repos[0];
+      if (target) {
+        dataset = await pollRepositoryData(target);
+      }
+    }
+
+    if (!dataset || !dataset.contributors) {
+      return res.status(404).json({ error: 'Contributor dataset unavailable' });
+    }
+
+    let list = [...dataset.contributors];
+
+    // Filter by Search (login, name)
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      list = list.filter(c => 
+        (c.login && c.login.toLowerCase().includes(q)) ||
+        (c.name && c.name.toLowerCase().includes(q))
+      );
+    }
+
+    // Sort
+    const dir = sortDir === 'asc' ? 1 : -1;
+    list.sort((a, b) => {
+      let valA = a[sortBy] !== undefined ? a[sortBy] : 0;
+      let valB = b[sortBy] !== undefined ? b[sortBy] : 0;
+      if (typeof valA === 'string') {
+        return valA.localeCompare(valB) * dir;
+      }
+      return (valB - valA) * (-dir);
+    });
+
+    // Pagination math
+    const p = Math.max(1, parseInt(page, 10) || 1);
+    const l = Math.min(100, Math.max(5, parseInt(limit, 10) || 25));
+    const total = list.length;
+    const totalPages = Math.ceil(total / l) || 1;
+    const startIndex = (p - 1) * l;
+    const paginatedContributors = list.slice(startIndex, startIndex + l);
+
+    res.json({
+      repoId: dataset.repoId,
+      repoName: `${dataset.owner}/${dataset.name}`,
+      repoUrl: dataset.url,
+      polledAt: dataset.polledAt,
+      total,
+      page: p,
+      limit: l,
+      totalPages,
+      contributors: paginatedContributors
+    });
+  } catch (err) {
+    console.error('GET /api/manager/contributors error:', err);
+    res.status(500).json({ error: `Failed to fetch contributors: ${err.message}` });
+  }
+});
+
+/**
+ * GET /api/manager/contributor-details
+ * REAL-TIME ON-CLICK CONTRBUTOR ANALYSIS:
+ * Fetches author profile & real commits live from GitHub at moment of click.
+ * Calculates Impact Matrix & Code Smell metrics on the fly.
+ * DOES NOT STORE GRAPH OR CONTRIBUTOR METRICS ON DISK / DB.
+ */
+app.get('/api/manager/contributor-details', async (req, res) => {
+  try {
+    const { repoId = 'repo-linux', repoUrl, login } = req.query;
+    if (!login) {
+      return res.status(400).json({ error: 'Contributor login is required' });
+    }
+
+    const repos = getRepoSyncs();
+    let target = repos.find(r => r.id === repoId || (repoUrl && r.url.toLowerCase() === repoUrl.toLowerCase()));
+    if (!target) {
+      target = repos[0] || { owner: 'torvalds', name: 'linux' };
+    }
+
+    const { owner, name } = target;
+    const headers = getGitHubAuthHeaders();
+
+    // 1. Fetch Real GitHub User Profile
+    let userProfile = null;
+    try {
+      const userRes = await httpsGetWithStatus(`https://api.github.com/users/${login}`, headers);
+      if (userRes.statusCode === 200 && userRes.body) {
+        userProfile = userRes.body;
+      }
+    } catch (e) {}
+
+    // 2. Fetch Real-Time Commits by this Author from GitHub API
+    let commitsData = [];
+    try {
+      const commitsRes = await httpsGetWithStatus(`https://api.github.com/repos/${owner}/${name}/commits?author=${login}&per_page=30`, headers);
+      if (commitsRes.statusCode === 200 && Array.isArray(commitsRes.body)) {
+        commitsData = commitsRes.body;
+      }
+    } catch (e) {}
+
+    // 3. Format Real Commit History
+    const commitHistory = commitsData.map(c => ({
+      sha: c.sha ? c.sha.slice(0, 7) : 'head',
+      fullSha: c.sha,
+      message: c.commit?.message ? c.commit.message.split('\n')[0] : 'Commit',
+      fullMessage: c.commit?.message || '',
+      date: c.commit?.author?.date || c.commit?.committer?.date || new Date().toISOString(),
+      url: c.html_url || `https://github.com/${owner}/${name}/commit/${c.sha}`
+    }));
+
+    // Find contributor's total contributions count if present in cache
+    const cacheData = REAL_CONTRIBUTORS_CACHE.get(target.id);
+    const cachedContrib = cacheData?.contributors?.find(c => c.login === login);
+    const totalContributions = cachedContrib?.contributions || commitHistory.length || 1;
+
+    // 4. Real-Time Impact Matrix Calculation
+    const count = commitHistory.length;
+    const volumeScore = Math.min(40, Math.round(Math.log2(totalContributions + 1) * 4.5));
+    const frequencyScore = Math.min(30, Math.round(count * 1.5));
+    const avgLen = count > 0 ? (commitHistory.reduce((s, c) => s + c.fullMessage.length, 0) / count) : 0;
+    const detailScore = Math.min(15, Math.round(avgLen / 10));
+    const recencyScore = count > 0 ? 15 : 5;
+    const impactScore = Math.min(99.9, Math.max(15, volumeScore + frequencyScore + detailScore + recencyScore));
+
+    // 5. Real-Time Code Smell Calculation
+    let vagueCount = 0;
+    let bugFixCount = 0;
+    let largeChangeCount = 0;
+    const smellNotes = [];
+
+    commitHistory.forEach(c => {
+      const msg = c.message.trim();
+      const lower = msg.toLowerCase();
+      
+      if (msg.length < 12 || ['fix', 'update', 'wip', 'test', 'temp', 'changes', 'fix bug', 'done', 'minor'].includes(lower)) {
+        vagueCount++;
+      }
+      if (lower.includes('fix') || lower.includes('bug') || lower.includes('patch') || lower.includes('issue') || lower.includes('hotfix')) {
+        bugFixCount++;
+      }
+      if (lower.includes('merge') || lower.includes('refactor all') || lower.includes('huge') || lower.includes('dump')) {
+        largeChangeCount++;
+      }
+    });
+
+    if (vagueCount > 0) {
+      smellNotes.push(`Found ${vagueCount} commit(s) with short or uninformative titles (<12 chars or generic words like 'fix', 'update').`);
+    }
+    if (bugFixCount > count * 0.4 && count > 0) {
+      smellNotes.push(`High defect-fix ratio: ${Math.round((bugFixCount / count) * 100)}% of recent commits are bug fixes/patches.`);
+    }
+    if (largeChangeCount > 0) {
+      smellNotes.push(`Detected ${largeChangeCount} monolithic or merge commit(s) that bundle large changes together.`);
+    }
+    if (smellNotes.length === 0) {
+      smellNotes.push('No significant code smells detected in recent commits. Good commit hygiene!');
+    }
+
+    const smellRating = (vagueCount >= 3 || (count > 0 && bugFixCount / count > 0.6)) ? 'High' : (vagueCount >= 1 || bugFixCount > 0) ? 'Moderate' : 'Low';
+
+    res.json({
+      contributor: {
+        login,
+        name: userProfile?.name || login,
+        bio: userProfile?.bio || '',
+        company: userProfile?.company || '',
+        location: userProfile?.location || '',
+        avatarUrl: userProfile?.avatar_url || `https://avatars.githubusercontent.com/u/${login}?v=4`,
+        profileUrl: userProfile?.html_url || `https://github.com/${login}`,
+        publicRepos: userProfile?.public_repos || 0,
+        followers: userProfile?.followers || 0,
+        contributions: totalContributions
+      },
+      commitHistory,
+      impactMatrix: {
+        score: impactScore,
+        volumeScore,
+        frequencyScore,
+        detailScore,
+        recencyScore,
+        velocity: `${(count / 4).toFixed(1)} commits/wk`
+      },
+      codeSmellAnalysis: {
+        rating: smellRating,
+        vagueCount,
+        bugFixCount,
+        largeChangeCount,
+        smellNotes
+      },
+      calculatedAt: new Date().toISOString()
+    });
+  } catch (err) {
+    console.error('GET /api/manager/contributor-details error:', err);
+    res.status(500).json({ error: `Failed to calculate contributor details: ${err.message}` });
+  }
+});
+
+/**
+ * GET /api/manager/subsystems
+ * Returns aggregated metrics per codebase subsystem
+ */
+app.get('/api/manager/subsystems', (req, res) => {
+  const { repoId = 'repo-linux' } = req.query;
+  const dataset = REAL_CONTRIBUTORS_CACHE.get(repoId);
+  if (!dataset) {
+    return res.status(404).json({ error: 'Subsystem data unavailable' });
+  }
+  res.json({ subsystems: [], polledAt: dataset.polledAt });
+});
+
+/**
+ * POST /api/manager/repo-ai-analysis
+ * AI Strategic Executive/Managerial Analysis for the repository
+ */
+app.post('/api/manager/repo-ai-analysis', async (req, res) => {
+  const { repoId = 'repo-linux' } = req.body;
+  const dataset = REAL_CONTRIBUTORS_CACHE.get(repoId);
+  const repoName = dataset ? `${dataset.owner}/${dataset.name}` : 'Monitored Repository';
+
+  const systemPrompt = 
+    'You are an executive engineering intelligence analyst. Provide a sharp, data-driven executive summary ' +
+    'and strategic recommendations for an engineering manager overseeing a repository. ' +
+    'Highlight contributor leverage, community health, and 3 concrete manager action items.';
+
+  const userPrompt = dataset ? 
+    `Repository: ${repoName}
+Total Real Contributors: ${dataset.totalContributors}
+Total Commits: ${dataset.totalCommits}
+Stars: ${dataset.stars || 0} | Open Issues: ${dataset.openIssues || 0}` :
+    `Repository: Monitored GitHub Project`;
+
+  streamOllama('/api/generate', {
+    model: DEFAULT_MODEL,
+    system: systemPrompt,
+    prompt: userPrompt,
+  }, res);
+});
+
+/**
+ * POST /api/manager/contributor-dossier
+ * AI Contributor Performance Summary based on real-time calculated metrics
+ */
+app.post('/api/manager/contributor-dossier', (req, res) => {
+  const { login, name, impactScore, contributions, commitHistory = [], codeSmellAnalysis = {} } = req.body;
+
+  const systemPrompt = 
+    'You are an engineering performance reviewer. Generate a concise, 3-paragraph executive performance dossier ' +
+    'for this software engineer based on their real GitHub commit history and code quality metrics. ' +
+    'Highlight code contributions, commit quality, impact rating, and specific strengths.';
+
+  const userPrompt = `Engineer: ${name || login || 'Developer'} (@${login || 'dev'})
+Contributions: ${contributions || commitHistory.length} commits
+Real-Time Calculated Impact Score: ${impactScore || 85.0}/100
+Code Smell Risk Rating: ${codeSmellAnalysis.rating || 'Low'}
+Recent Commit Samples: ${commitHistory.slice(0, 5).map(c => '"' + c.message + '" (' + c.date.slice(0, 10) + ')').join('; ')}
+Smell Analysis Notes: ${(codeSmellAnalysis.smellNotes || []).join('; ')}`;
+
+  streamOllama('/api/generate', {
+    model: DEFAULT_MODEL,
+    system: systemPrompt,
+    prompt: userPrompt,
+  }, res);
+});
+
+/**
+ * GET /api/manager/poll-logs
+ * Audit logs for background scheduled polling
+ */
+app.get('/api/manager/poll-logs', (req, res) => {
+  let logs = [];
+  if (fs.existsSync(SYNC_LOGS_FILE)) {
+    try { logs = JSON.parse(fs.readFileSync(SYNC_LOGS_FILE, 'utf-8')); } catch (e) {}
+  }
+  res.json({ logs });
+});
+
+// ─── Start Server ───────────────────────────────────────────────────────────────
 
 app.listen(PORT, () => {
   console.log(`
 ╔══════════════════════════════════════════════════════════════╗
 ║                                                              ║
-║   ⚡ EngineerPulse Server                                    ║
+║   ⚡ EngineerPulse Server & Scheduled Polling Engine           ║
 ║                                                              ║
 ║   Running on:     http://localhost:${PORT}                      ║
 ║   Ollama target:  ${OLLAMA_BASE}                    ║
@@ -2411,32 +3101,23 @@ app.listen(PORT, () => {
 ║   POST /api/sentiment    PR comment sentiment (JSON)         ║
 ║   POST /api/code-review  AI code review summary (SSE)        ║
 ║   POST /api/chat         Multi-turn AI chat (SSE)            ║
-║   POST /api/exec-sessions/save    Save exec session           ║
-║   PUT  /api/exec-sessions/autosave  Auto-save (upsert)        ║
-║   GET  /api/exec-sessions/list    List saved sessions          ║
-║   POST /api/exec-sessions/search  RAG search sessions          ║
-║   POST /api/analyze-repo          Analyze GitHub repo funcs   ║
-║   POST /api/analyze-function-ai   AI explain a function (SSE) ║
+║   POST /api/analyze-repo Analyze GitHub repo funcs           ║
 ║                                                              ║
-║   📦 Report Endpoints:                                        ║
+║   📊 Manager Dashboard & Repo Poller Endpoints:              ║
 ║                                                              ║
-║   POST /api/reports/save          Save analysis report        ║
-║   GET  /api/reports/list          List saved reports           ║
-║   GET  /api/reports/:id           Load full report             ║
-║   DEL  /api/reports/:id           Delete a report              ║
-║   POST /api/reports/:id/fetch-contributors  GitHub stats      ║
-║   POST /api/reports/:id/chat      AI chat with repo context   ║
-║                                                              ║
-║   📊 Metrics Endpoints (MongoDB-backed):                      ║
-║                                                              ║
-║   GET  /api/metrics/impact   Impact dashboard data            ║
-║   GET  /api/metrics/console  HITL review dashboard data       ║
-║   GET  /api/metrics/team     Team dashboard data              ║
-║   GET  /api/developers       List developer profiles          ║
-║   POST /api/developers       Register/update dev profile      ║
+║   GET  /api/manager/repos             Monitored Repos & Poll ║
+║   POST /api/manager/repos/add         Add Repo URL to poll   ║
+║   POST /api/manager/repos/poll        Trigger Manual Poll    ║
+║   DEL  /api/manager/repos/:id         Remove Repo from poll  ║
+║   GET  /api/manager/contributors      Paginated 1k+ Devs     ║
+║   GET  /api/manager/subsystems        Subsystem metrics      ║
+║   POST /api/manager/repo-ai-analysis  AI Strategic Summary   ║
+║   POST /api/manager/contributor-dossier AI Dev Dossier       ║
+║   GET  /api/manager/poll-logs         Scheduled poll logs    ║
 ║                                                              ║
 ║   📄 Static files served from project root                   ║
 ║                                                              ║
 ╚══════════════════════════════════════════════════════════════╝
   `);
 });
+

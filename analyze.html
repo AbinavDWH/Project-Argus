@@ -1087,11 +1087,17 @@
       <div class="results-section" id="resultsSection">
         <!-- Save Report Bar -->
         <div class="save-report-bar" id="saveReportBar">
-          <p><strong>Analysis complete!</strong> Save this report to access AI chat, contributor insights, and more.</p>
-          <button class="save-report-btn" id="saveReportBtn">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            Save to Report Hub
-          </button>
+          <p><strong>Analysis complete!</strong> Save this report to Report Hub or add to Manager Dashboard for scheduled polling.</p>
+          <div style="display: flex; gap: 10px;">
+            <button class="save-report-btn" id="saveReportBtn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              Save to Report Hub
+            </button>
+            <button class="save-report-btn" id="openManagerBtn" style="background: var(--purple);">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+              📊 Monitor in Manager Dashboard
+            </button>
+          </div>
         </div>
 
         <!-- Summary Cards -->
@@ -1709,6 +1715,27 @@
         setTimeout(() => {
           btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Save to Report Hub';
         }, 2000);
+      }
+    });
+
+    document.getElementById('openManagerBtn').addEventListener('click', async () => {
+      if (!analysisData) return;
+      const btn = document.getElementById('openManagerBtn');
+      btn.disabled = true;
+      btn.innerText = 'Syncing to Dashboard…';
+      try {
+        const res = await fetch('/api/reports/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ report: analysisData }),
+        });
+        const data = await res.json();
+        const repoUrl = (analysisData.repo && analysisData.repo.url) || '';
+        window.location.href = `manager-dashboard.html?repoUrl=${encodeURIComponent(repoUrl)}&repoId=${data.repoId || ''}`;
+      } catch (err) {
+        alert('Failed to register repo to dashboard: ' + err.message);
+        btn.disabled = false;
+        btn.innerText = '📊 Monitor in Manager Dashboard';
       }
     });
 
