@@ -957,6 +957,124 @@
     .empty-state svg { margin-bottom: 16px; opacity: 0.3; }
     .empty-state h3 { font-size: 1rem; color: var(--text-secondary); margin-bottom: 6px; }
     .empty-state p { font-size: 0.86rem; }
+
+    /* ── Tab System ─────────────────────────────────── */
+    .results-tabs {
+      display: flex;
+      gap: 4px;
+      padding: 0 0 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 24px;
+    }
+    .tab-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 20px;
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: var(--font-sans);
+      font-size: 0.86rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .tab-btn:hover {
+      background: var(--canvas-alt);
+      color: var(--text-primary);
+      border-color: var(--text-tertiary);
+    }
+    .tab-btn.active {
+      background: var(--teal-dim);
+      color: var(--teal);
+      border-color: var(--teal);
+    }
+    .tab-btn svg { width: 16px; height: 16px; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    /* ── Embedded Graph ─────────────────────────────── */
+    .graph-embed-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .graph-stats-mini {
+      display: flex;
+      gap: 20px;
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+    }
+    .graph-stats-mini b { color: var(--text-primary); font-weight: 600; }
+    .btn-fullscreen {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      background: var(--purple-dim);
+      color: var(--purple);
+      border: 1px solid var(--purple);
+      border-radius: 8px;
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+    .btn-fullscreen:hover {
+      background: var(--purple);
+      color: #fff;
+    }
+    #graphContainer {
+      background: var(--canvas-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      position: relative;
+      overflow: hidden;
+    }
+    .graph-insights-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 20px;
+    }
+    .insight-card {
+      padding: 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .insight-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+    .insight-card h4 { font-size: 0.86rem; margin-bottom: 4px; }
+    .insight-card .count { font-size: 1.5rem; font-weight: 700; }
+    .insight-card.orphans .count { color: var(--red); }
+    .insight-card.hotspots .count { color: var(--amber); }
+    .insight-card.cycles .count { color: var(--purple); }
+    .insight-card.risk .count { color: var(--blue); }
+    .insight-card .detail-list { display: none; margin-top: 12px; font-size: 0.82rem; }
+    .insight-card.expanded .detail-list { display: block; }
+    .insight-card .detail-list li { padding: 4px 0; border-bottom: 1px solid var(--border); color: var(--text-secondary); }
+    .graph-loading {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      gap: 16px;
+      color: var(--text-secondary);
+    }
+    .graph-loading .spinner {
+      width: 40px; height: 40px;
+      border: 3px solid var(--border);
+      border-top-color: var(--teal);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
@@ -977,6 +1095,14 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
         Dashboard
       </a>
+      <a href="manager-dashboard.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Manager Hub
+      </a>
+      <a href="contributor-analysis.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+        Contributor Analysis
+      </a>
       <a href="pipelines.html">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
         Pipelines
@@ -993,6 +1119,10 @@
       <a href="analyze.html" class="active">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M10 12l2 2 4-4"/></svg>
         Repo Analyzer
+      </a>
+      <a href="dependency-graph.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="12" r="3"/><line x1="8.7" y1="7.5" x2="15.3" y2="10.5"/><line x1="8.7" y1="16.5" x2="15.3" y2="13.5"/></svg>
+        Dependency Graph
       </a>
       <a href="reports.html">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -1085,67 +1215,132 @@
 
       <!-- Results -->
       <div class="results-section" id="resultsSection">
-        <!-- Save Report Bar -->
-        <div class="save-report-bar" id="saveReportBar">
-          <p><strong>Analysis complete!</strong> Save this report to Report Hub or add to Manager Dashboard for scheduled polling.</p>
-          <div style="display: flex; gap: 10px;">
-            <button class="save-report-btn" id="saveReportBtn">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-              Save to Report Hub
-            </button>
-            <button class="save-report-btn" id="openManagerBtn" style="background: var(--purple);">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
-              📊 Monitor in Manager Dashboard
-            </button>
-          </div>
+        <!-- Tab Bar -->
+        <div class="results-tabs">
+          <button class="tab-btn active" data-tab="overview" id="tabBtnOverview">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+            Overview
+          </button>
+          <button class="tab-btn" data-tab="functions" id="tabBtnFunctions">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            Functions
+          </button>
+          <button class="tab-btn" data-tab="dep-graph" id="tabBtnGraph">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="12" r="3"/><line x1="8.7" y1="7.5" x2="15.3" y2="10.5"/><line x1="8.7" y1="16.5" x2="15.3" y2="13.5"/></svg>
+            Dependency Graph
+          </button>
         </div>
 
-        <!-- Summary Cards -->
-        <section>
-          <div class="section-header">Analysis Summary</div>
-          <div class="summary-grid" id="summaryGrid"></div>
-        </section>
-
-        <!-- Charts -->
-        <section>
-          <div class="section-header">Visualizations</div>
-          <div class="charts-row">
-            <div class="chart-card">
-              <h3>Language Distribution</h3>
-              <canvas id="langChart"></canvas>
-            </div>
-            <div class="chart-card">
-              <h3>Complexity Distribution</h3>
-              <canvas id="complexityChart"></canvas>
+        <!-- Tab: Overview -->
+        <div id="tabOverview" class="tab-content active">
+          <!-- Save Report Bar -->
+          <div class="save-report-bar" id="saveReportBar">
+            <p><strong>Analysis complete!</strong> Save this report to Report Hub or add to Manager Hub for scheduled polling.</p>
+            <div style="display: flex; gap: 10px;">
+              <button class="save-report-btn" id="saveReportBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                Save to Report Hub
+              </button>
+              <button class="save-report-btn" id="openManagerBtn" style="background: var(--purple);">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                Monitor in Manager Hub
+              </button>
             </div>
           </div>
-        </section>
 
-        <!-- Toolbar + Table -->
-        <section>
-          <div class="section-header">All Functions</div>
-          <div class="toolbar" id="toolbar"></div>
-          <div style="height: 12px;"></div>
-          <div class="table-container">
-            <table id="functionsTable">
-              <thead>
-                <tr>
-                  <th data-sort="name">Function <span class="sort-icon">↕</span></th>
-                  <th data-sort="filePath">File <span class="sort-icon">↕</span></th>
-                  <th data-sort="language">Lang <span class="sort-icon">↕</span></th>
-                  <th data-sort="params">Params <span class="sort-icon">↕</span></th>
-                  <th data-sort="lineCount">Lines <span class="sort-icon">↕</span></th>
-                  <th data-sort="cyclomatic">Complexity <span class="sort-icon">↕</span></th>
-                  <th data-sort="nestingDepth">Nesting <span class="sort-icon">↕</span></th>
-                  <th>Smells</th>
-                  <th>AI</th>
-                </tr>
-              </thead>
-              <tbody id="functionsBody"></tbody>
-            </table>
+          <!-- Summary Cards -->
+          <section>
+            <div class="section-header">Analysis Summary</div>
+            <div class="summary-grid" id="summaryGrid"></div>
+          </section>
+
+          <!-- Charts -->
+          <section>
+            <div class="section-header">Visualizations</div>
+            <div class="charts-row">
+              <div class="chart-card">
+                <h3>Language Distribution</h3>
+                <canvas id="langChart"></canvas>
+              </div>
+              <div class="chart-card">
+                <h3>Complexity Distribution</h3>
+                <canvas id="complexityChart"></canvas>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Tab: Functions -->
+        <div id="tabFunctions" class="tab-content">
+          <section>
+            <div class="section-header">All Functions</div>
+            <div class="toolbar" id="toolbar"></div>
+            <div style="height: 12px;"></div>
+            <div class="table-container">
+              <table id="functionsTable">
+                <thead>
+                  <tr>
+                    <th data-sort="name">Function <span class="sort-icon">↕</span></th>
+                    <th data-sort="filePath">File <span class="sort-icon">↕</span></th>
+                    <th data-sort="language">Lang <span class="sort-icon">↕</span></th>
+                    <th data-sort="params">Params <span class="sort-icon">↕</span></th>
+                    <th data-sort="lineCount">Lines <span class="sort-icon">↕</span></th>
+                    <th data-sort="cyclomatic">Complexity <span class="sort-icon">↕</span></th>
+                    <th data-sort="nestingDepth">Nesting <span class="sort-icon">↕</span></th>
+                    <th>Smells</th>
+                    <th>AI</th>
+                  </tr>
+                </thead>
+                <tbody id="functionsBody"></tbody>
+              </table>
+            </div>
+            <div class="pagination" id="pagination"></div>
+          </section>
+        </div>
+
+        <!-- Tab: Dependency Graph -->
+        <div id="tabDepGraph" class="tab-content">
+          <div class="graph-embed-header">
+            <div class="graph-stats-mini">
+              <span>Nodes: <b id="graphNodeCount">—</b></span>
+              <span>Edges: <b id="graphEdgeCount">—</b></span>
+              <span>Orphans: <b id="graphOrphanCount">—</b></span>
+              <span>Cycles: <b id="graphCycleCount">—</b></span>
+              <span>Coupling: <b id="graphCoupling">—</b></span>
+            </div>
+            <a id="fullScreenGraphLink" href="dependency-graph.html" class="btn-fullscreen" target="_blank">
+              Open Full-Screen ⛶
+            </a>
           </div>
-          <div class="pagination" id="pagination"></div>
-        </section>
+          <div id="graphContainer" style="height:500px;">
+            <div class="graph-loading" id="graphLoading">
+              <div class="spinner"></div>
+              <span>Click "Analyze" to generate dependency graph</span>
+            </div>
+          </div>
+          <div class="graph-insights-grid" id="graphInsightsGrid">
+            <div class="insight-card orphans" id="insightOrphans">
+              <h4>🔴 Dead Code</h4>
+              <div class="count" id="orphanCount">—</div>
+              <div class="detail-list"><ul id="orphanList"></ul></div>
+            </div>
+            <div class="insight-card hotspots" id="insightHotspots">
+              <h4>🔥 Hotspots</h4>
+              <div class="count" id="hotspotCount">—</div>
+              <div class="detail-list"><ul id="hotspotList"></ul></div>
+            </div>
+            <div class="insight-card cycles" id="insightCycles">
+              <h4>🔄 Circular Deps</h4>
+              <div class="count" id="cycleCount">—</div>
+              <div class="detail-list"><ul id="cycleList"></ul></div>
+            </div>
+            <div class="insight-card risk" id="insightRisk">
+              <h4>⚠️ Change Risk</h4>
+              <div class="count" id="riskCount">—</div>
+              <div class="detail-list"><ul id="riskList"></ul></div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </main>
@@ -1188,6 +1383,177 @@
     let searchQuery = '';
     let activeSmellFilter = null;
     let activeLangFilter = null;
+
+    // ── Tab Switching ────────────────────────────────
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        btn.classList.add('active');
+        const tabId = btn.dataset.tab;
+        const contentMap = { 'overview': 'tabOverview', 'functions': 'tabFunctions', 'dep-graph': 'tabDepGraph' };
+        document.getElementById(contentMap[tabId]).classList.add('active');
+        // Lazy-load graph on first tab switch
+        if (tabId === 'dep-graph' && analysisData && !graphDataLoaded) {
+          loadEmbeddedGraph();
+        }
+      });
+    });
+
+    // Insight card expand/collapse
+    document.querySelectorAll('.insight-card').forEach(card => {
+      card.addEventListener('click', () => card.classList.toggle('expanded'));
+    });
+
+    let graphDataLoaded = false;
+    let graphData = null;
+
+    async function loadEmbeddedGraph() {
+      const container = document.getElementById('graphContainer');
+      const loading = document.getElementById('graphLoading');
+      if (loading) loading.innerHTML = '<div class="spinner"></div><span>Building dependency graph...</span>';
+
+      try {
+        const resp = await fetch('/api/analyze-repo-graph', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ repoUrl: analysisData.repo.url }),
+        });
+        if (!resp.ok) throw new Error('Graph analysis failed');
+        graphData = await resp.json();
+        graphDataLoaded = true;
+
+        // Update stats
+        document.getElementById('graphNodeCount').textContent = graphData.metrics.totalNodes;
+        document.getElementById('graphEdgeCount').textContent = graphData.metrics.totalEdges;
+        document.getElementById('graphOrphanCount').textContent = graphData.metrics.orphanCount;
+        document.getElementById('graphCycleCount').textContent = graphData.metrics.circularDepCount;
+        document.getElementById('graphCoupling').textContent = graphData.metrics.couplingScore + '%';
+
+        // Update full-screen link with repo URL
+        const link = document.getElementById('fullScreenGraphLink');
+        link.href = `dependency-graph.html?repo=${encodeURIComponent(analysisData.repo.url)}`;
+
+        // Update insight cards
+        document.getElementById('orphanCount').textContent = graphData.metrics.orphanCount;
+        document.getElementById('hotspotCount').textContent = graphData.metrics.hotspots.length;
+        document.getElementById('cycleCount').textContent = graphData.metrics.circularDepCount;
+        document.getElementById('riskCount').textContent = graphData.metrics.changeRiskLeaders.length;
+
+        // Populate insight lists
+        const orphanList = document.getElementById('orphanList');
+        orphanList.innerHTML = (graphData.metrics.orphanFunctions || []).slice(0, 10)
+          .map(o => `<li><code>${o.name}</code> <span style="color:var(--text-tertiary)">${o.file}</span></li>`).join('');
+
+        const hotspotList = document.getElementById('hotspotList');
+        hotspotList.innerHTML = (graphData.metrics.hotspots || []).slice(0, 10)
+          .map(h => `<li><code>${h.name}</code> — called by ${h.inDegree} fns</li>`).join('');
+
+        const cycleList = document.getElementById('cycleList');
+        cycleList.innerHTML = (graphData.metrics.circularDeps || []).slice(0, 5)
+          .map(c => `<li>${c.map(id => id.split('::').pop()).join(' → ')}</li>`).join('');
+
+        const riskList = document.getElementById('riskList');
+        riskList.innerHTML = (graphData.metrics.changeRiskLeaders || []).slice(0, 10)
+          .map(r => `<li><code>${r.name}</code> — risk ${r.riskScore}</li>`).join('');
+
+        // Render embedded D3 graph
+        renderEmbeddedGraph(container, graphData);
+      } catch (err) {
+        if (loading) loading.innerHTML = `<span style="color:var(--red)">Failed to load graph: ${err.message}</span>`;
+      }
+    }
+
+    function renderEmbeddedGraph(container, data) {
+      container.innerHTML = '';
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+
+      // Load D3 dynamically if not already loaded
+      if (typeof d3 === 'undefined') {
+        const script = document.createElement('script');
+        script.src = 'https://d3js.org/d3.v7.min.js';
+        script.onload = () => drawMiniGraph(container, data, width, height);
+        document.head.appendChild(script);
+      } else {
+        drawMiniGraph(container, data, width, height);
+      }
+    }
+
+    function drawMiniGraph(container, data, width, height) {
+      const nodes = data.graph.nodes.map(n => ({ ...n }));
+      const edges = data.graph.edges
+        .filter(e => e.calleeId)
+        .map(e => ({ source: e.caller, target: e.calleeId, confidence: e.confidence }));
+
+      // Only keep edges where both source and target exist in nodes
+      const nodeIds = new Set(nodes.map(n => n.id));
+      const validEdges = edges.filter(e => nodeIds.has(e.source) && nodeIds.has(e.target));
+
+      // Color by directory
+      const dirs = [...new Set(nodes.map(n => n.directory))];
+      const colorScale = d3.scaleOrdinal(d3.schemeTableau10).domain(dirs);
+
+      const svg = d3.select(container).append('svg')
+        .attr('width', width).attr('height', height)
+        .style('background', 'var(--canvas-alt)');
+
+      const g = svg.append('g');
+
+      // Zoom
+      svg.call(d3.zoom().scaleExtent([0.1, 4]).on('zoom', (e) => g.attr('transform', e.transform)));
+
+      // Arrow marker
+      svg.append('defs').append('marker')
+        .attr('id', 'arrowhead-mini').attr('viewBox', '0 -5 10 10')
+        .attr('refX', 20).attr('refY', 0).attr('markerWidth', 6).attr('markerHeight', 6)
+        .attr('orient', 'auto').append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', '#999');
+
+      const simulation = d3.forceSimulation(nodes)
+        .force('link', d3.forceLink(validEdges).id(d => d.id).distance(60))
+        .force('charge', d3.forceManyBody().strength(-150))
+        .force('center', d3.forceCenter(width / 2, height / 2))
+        .force('collision', d3.forceCollide().radius(8));
+
+      const link = g.selectAll('.link').data(validEdges).enter().append('line')
+        .attr('class', 'link').attr('stroke', '#ddd').attr('stroke-width', 1)
+        .attr('marker-end', 'url(#arrowhead-mini)');
+
+      const nodeG = g.selectAll('.node-group').data(nodes).enter().append('g')
+        .attr('class', 'node-group')
+        .style('cursor', 'pointer')
+        .call(d3.drag()
+          .on('start', (e, d) => { if (!e.active) simulation.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+          .on('drag', (e, d) => { d.fx = e.x; d.fy = e.y; })
+          .on('end', (e, d) => { if (!e.active) simulation.alphaTarget(0); d.fx = null; d.fy = null; })
+        );
+
+      nodeG.append('circle')
+        .attr('r', d => Math.max(5, Math.min((d.complexity || 2) * 1.5, 16)))
+        .attr('fill', d => colorScale(d.directory))
+        .attr('stroke', d => d.isOrphan ? 'var(--red)' : '#fff')
+        .attr('stroke-width', d => d.isOrphan ? 2 : 1)
+        .attr('stroke-dasharray', d => d.isOrphan ? '3,2' : 'none');
+
+      nodeG.append('text')
+        .attr('dy', d => Math.max(5, Math.min((d.complexity || 2) * 1.5, 16)) + 12)
+        .attr('text-anchor', 'middle')
+        .style('font-size', '10px')
+        .style('font-weight', '600')
+        .style('fill', 'var(--text-primary)')
+        .text(d => {
+          const fileName = d.filePath ? d.filePath.split('/').pop() : '';
+          return fileName ? `${d.name} (${fileName})` : d.name;
+        });
+
+      nodeG.append('title').text(d => `${d.name} (${d.filePath})\nComplexity: ${d.complexity} | In: ${d.inDegree} | Out: ${d.outDegree}`);
+
+      simulation.on('tick', () => {
+        link.attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+            .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+        nodeG.attr('transform', d => `translate(${d.x},${d.y})`);
+      });
+    }
 
     // ── DOM ───────────────────────────────────────────────
     const repoInput = document.getElementById('repoUrlInput');
@@ -1735,7 +2101,7 @@
       } catch (err) {
         alert('Failed to register repo to dashboard: ' + err.message);
         btn.disabled = false;
-        btn.innerText = '📊 Monitor in Manager Dashboard';
+        btn.innerText = 'Monitor in Manager Hub';
       }
     });
 

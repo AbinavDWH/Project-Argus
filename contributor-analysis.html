@@ -1,0 +1,1977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EngineerPulse — Contributor Analysis</title>
+  <meta name="description" content="Real-time deep analysis of GitHub contributor commit quality, code churn, file impact, commit patterns, and risk assessment.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="/vendor/chart.js"></script>
+  <style>
+    /* ── Reset & Base ─────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --sidebar: #0F1117;
+      --sidebar-hover: #1A1D27;
+      --sidebar-active: #242735;
+      --canvas: #FFFFFF;
+      --canvas-alt: #F7F8FA;
+      --teal: #00C9A7;
+      --teal-dim: rgba(0, 201, 167, 0.12);
+      --amber: #F5A623;
+      --amber-dim: rgba(245, 166, 35, 0.12);
+      --blue: #3B82F6;
+      --blue-dim: rgba(59, 130, 246, 0.12);
+      --purple: #8B5CF6;
+      --purple-dim: rgba(139, 92, 246, 0.12);
+      --red: #EF4444;
+      --red-dim: rgba(239, 68, 68, 0.12);
+      --emerald: #10B981;
+      --emerald-dim: rgba(16, 185, 129, 0.12);
+      --cyan: #06B6D4;
+      --cyan-dim: rgba(6, 182, 212, 0.12);
+      --rose: #F43F5E;
+      --rose-dim: rgba(244, 63, 94, 0.12);
+      --text-primary: #111827;
+      --text-secondary: #6B7280;
+      --text-tertiary: #9CA3AF;
+      --border: #E5E7EB;
+      --card-bg: #FFFFFF;
+      --sidebar-width: 240px;
+      --font-sans: 'Inter', -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+      --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+      --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -1px rgba(0, 0, 0, 0.04);
+      --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -2px rgba(0, 0, 0, 0.03);
+      --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+    }
+
+    html { font-size: 14px; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--canvas);
+      color: var(--text-primary);
+      display: flex;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Mobile sidebar toggle ────────────────────────── */
+    .sidebar-toggle {
+      display: none;
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 200;
+      background: var(--sidebar);
+      border: none;
+      color: #fff;
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sidebar-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      z-index: 90;
+    }
+
+    /* ── Sidebar ──────────────────────────────────────── */
+    .sidebar {
+      width: var(--sidebar-width);
+      min-height: 100vh;
+      background: var(--sidebar);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 100;
+      transition: transform 0.25s ease;
+    }
+
+    .sidebar-brand {
+      padding: 24px 20px 20px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .sidebar-brand h1 {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #fff;
+    }
+
+    .sidebar-brand span {
+      display: block;
+      font-size: 0.71rem;
+      color: var(--text-tertiary);
+      margin-top: 2px;
+      font-weight: 400;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .sidebar-nav {
+      flex: 1;
+      padding: 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .sidebar-nav a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      color: rgba(255,255,255,0.55);
+      text-decoration: none;
+      font-size: 0.86rem;
+      font-weight: 500;
+      border-radius: 6px;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .sidebar-nav a:hover { background: var(--sidebar-hover); color: rgba(255,255,255,0.85); }
+    .sidebar-nav a.active { background: var(--sidebar-active); color: #fff; }
+
+    .sidebar-nav a svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      opacity: 0.6;
+    }
+
+    .sidebar-nav a.active svg { opacity: 1; }
+
+    .sidebar-section-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: rgba(255,255,255,0.25);
+      padding: 20px 12px 6px;
+      font-weight: 600;
+    }
+
+    .sidebar-footer {
+      padding: 16px 20px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      font-size: 0.71rem;
+      color: rgba(255,255,255,0.25);
+    }
+
+    /* ── Main Layout ──────────────────────────────────── */
+    .main {
+      margin-left: var(--sidebar-width);
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .topbar {
+      background: var(--canvas);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 90;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .topbar-title h2 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .topbar-subtitle {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .content {
+      padding: 28px 32px 60px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* ── Search Bar ───────────────────────────────────── */
+    .analysis-search-panel {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--purple);
+      border-radius: 8px;
+      padding: 24px 28px;
+      box-shadow: var(--shadow-sm);
+      position: relative;
+    }
+
+    .search-panel-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .search-panel-desc {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      margin-bottom: 20px;
+    }
+
+    .search-row {
+      display: flex;
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .search-input-group {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .search-input-group label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .search-input-group input, .search-input-group select {
+      background: var(--canvas-alt);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      font-family: var(--font-mono);
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .search-input-group input:focus, .search-input-group select:focus {
+      border-color: var(--purple);
+      background: var(--card-bg);
+    }
+
+    .search-input-group input::placeholder {
+      color: var(--text-tertiary);
+    }
+
+    .btn-analyze {
+      align-self: flex-end;
+      background: var(--purple);
+      color: #fff;
+      border: none;
+      padding: 10px 22px;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+      white-space: nowrap;
+      font-family: var(--font-sans);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-analyze:hover {
+      background: #7C3AED;
+    }
+
+    .btn-analyze:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* ── Loading State ────────────────────────────────── */
+    .loading-overlay {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 80px 40px;
+      gap: 20px;
+    }
+
+    .loading-overlay.visible { display: flex; }
+
+    .spinner {
+      width: 48px;
+      height: 48px;
+      border: 3px solid var(--border);
+      border-top-color: var(--purple);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-text {
+      font-size: 0.95rem;
+      color: var(--text-secondary);
+      text-align: center;
+    }
+
+    .loading-subtext {
+      font-size: 0.78rem;
+      color: var(--text-tertiary);
+      font-family: var(--font-mono);
+    }
+
+    /* ── Results Container ────────────────────────────── */
+    #resultsContainer { display: none; }
+    #resultsContainer.visible { display: flex; flex-direction: column; gap: 24px; }
+
+    /* ── Profile Header ──────────────────────────────── */
+    .profile-header {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow-sm);
+      padding: 24px;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .profile-avatar {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      border: 3px solid var(--border);
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+
+    .profile-info { flex: 1; }
+    .profile-name {
+      font-size: 1.4rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .profile-handle {
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      color: var(--text-tertiary);
+      margin-top: 2px;
+    }
+
+    .profile-bio {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      margin-top: 6px;
+      max-width: 500px;
+    }
+
+    .profile-meta-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+
+    .profile-meta-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.78rem;
+      color: var(--text-tertiary);
+    }
+
+    .profile-meta-item svg {
+      width: 14px;
+      height: 14px;
+      opacity: 0.6;
+    }
+
+    .overall-score-badge {
+      margin-left: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .score-ring {
+      position: relative;
+      width: 100px;
+      height: 100px;
+    }
+
+    .score-ring svg {
+      width: 100px;
+      height: 100px;
+      transform: rotate(-90deg);
+    }
+
+    .score-ring-bg {
+      fill: none;
+      stroke: var(--border);
+      stroke-width: 6;
+    }
+
+    .score-ring-fill {
+      fill: none;
+      stroke-width: 6;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 1s ease;
+    }
+
+    .score-ring-text {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 1.6rem;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      letter-spacing: -0.04em;
+    }
+
+    .score-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    /* ── Score Breakdown Row ──────────────────────────── */
+    .breakdown-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 16px;
+    }
+
+    .breakdown-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 16px;
+      box-shadow: var(--shadow-sm);
+      text-align: center;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .breakdown-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+    }
+
+    .breakdown-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 10px;
+      font-size: 1.1rem;
+    }
+
+    .breakdown-score {
+      font-size: 1.6rem;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      letter-spacing: -0.03em;
+    }
+
+    .breakdown-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-top: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .breakdown-detail {
+      font-size: 0.75rem;
+      color: var(--text-tertiary);
+      margin-top: 6px;
+      font-family: var(--font-mono);
+    }
+
+    /* ── Card System ──────────────────────────────────── */
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .card-title {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-body { padding: 24px; }
+
+    /* ── Two Column Layout ────────────────────────────── */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+
+    /* ── Chart Containers ─────────────────────────────── */
+    .chart-container {
+      position: relative;
+      width: 100%;
+      height: 260px;
+    }
+
+    /* ── Risk Badge ───────────────────────────────────── */
+    .risk-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 14px;
+      border-radius: 20px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .risk-low { background: var(--emerald-dim); color: var(--emerald); border: 1px solid rgba(16, 185, 129, 0.3); }
+    .risk-moderate { background: var(--amber-dim); color: var(--amber); border: 1px solid rgba(245, 166, 35, 0.3); }
+    .risk-high { background: var(--red-dim); color: var(--red); border: 1px solid rgba(239, 68, 68, 0.3); }
+
+    /* ── Risk Notes ───────────────────────────────────── */
+    .risk-notes-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .risk-note-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      padding: 10px 14px;
+      background: var(--canvas-alt);
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .risk-note-icon {
+      flex-shrink: 0;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.7rem;
+      margin-top: 1px;
+    }
+
+    /* ── File Impact Table ────────────────────────────── */
+    .file-ext-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .file-ext-item {
+      background: var(--canvas-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      text-align: center;
+      transition: transform 0.15s;
+    }
+
+    .file-ext-item:hover { transform: scale(1.03); }
+
+    .file-ext-name {
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--purple);
+    }
+
+    .file-ext-count {
+      font-size: 0.75rem;
+      color: var(--text-tertiary);
+      margin-top: 2px;
+    }
+
+    /* ── Top Files List ───────────────────────────────── */
+    .top-files-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 12px;
+    }
+
+    .top-file-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: var(--canvas-alt);
+      border-radius: 6px;
+      font-size: 0.82rem;
+    }
+
+    .top-file-name {
+      font-family: var(--font-mono);
+      color: var(--text-primary);
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 300px;
+    }
+
+    .top-file-changes {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--text-tertiary);
+      white-space: nowrap;
+    }
+
+    /* ── Commit Timeline ─────────────────────────────── */
+    .commit-timeline {
+      max-height: 420px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .commit-timeline::-webkit-scrollbar { width: 4px; }
+    .commit-timeline::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .commit-item {
+      display: grid;
+      grid-template-columns: 70px 1fr auto auto;
+      gap: 14px;
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      transition: background 0.1s;
+      align-items: center;
+    }
+
+    .commit-item:hover { background: var(--canvas-alt); }
+
+    .commit-sha {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--purple);
+      font-weight: 600;
+    }
+
+    .commit-msg {
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .commit-stats {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      display: flex;
+      gap: 8px;
+    }
+
+    .stat-add { color: var(--emerald); }
+    .stat-del { color: var(--red); }
+
+    .commit-date {
+      font-size: 0.72rem;
+      color: var(--text-tertiary);
+      font-family: var(--font-mono);
+      white-space: nowrap;
+    }
+
+    /* ── Churn Stats ──────────────────────────────────── */
+    .churn-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .churn-stat {
+      text-align: center;
+      padding: 14px;
+      background: var(--canvas-alt);
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .churn-stat-value {
+      font-size: 1.3rem;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      letter-spacing: -0.03em;
+    }
+
+    .churn-stat-label {
+      font-size: 0.7rem;
+      color: var(--text-tertiary);
+      margin-top: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      font-weight: 600;
+    }
+
+    /* ── Developer Profile Badge ──────────────────────── */
+    .dev-type-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 18px;
+      border-radius: 24px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-top: 12px;
+    }
+
+    .dev-type-builder { background: var(--emerald-dim); color: var(--emerald); border: 1px solid rgba(16, 185, 129, 0.3); }
+    .dev-type-refactorer { background: var(--blue-dim); color: var(--blue); border: 1px solid rgba(59, 130, 246, 0.3); }
+    .dev-type-cleaner { background: var(--cyan-dim); color: var(--cyan); border: 1px solid rgba(6, 182, 212, 0.3); }
+
+    /* ── Heatmap ──────────────────────────────────────── */
+    .heatmap-row {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 4px;
+      align-items: center;
+    }
+
+    .heatmap-label {
+      width: 36px;
+      font-size: 0.68rem;
+      color: var(--text-tertiary);
+      font-weight: 600;
+      text-align: right;
+      padding-right: 6px;
+      font-family: var(--font-mono);
+    }
+
+    .heatmap-cell {
+      width: 28px;
+      height: 28px;
+      border-radius: 4px;
+      transition: transform 0.1s;
+      cursor: default;
+      position: relative;
+    }
+
+    .heatmap-cell:hover { transform: scale(1.2); z-index: 1; }
+
+    .hour-labels {
+      display: flex;
+      gap: 4px;
+      margin-left: 42px;
+      margin-top: 6px;
+    }
+
+    .hour-label {
+      width: 28px;
+      text-align: center;
+      font-size: 0.6rem;
+      color: var(--text-tertiary);
+      font-family: var(--font-mono);
+    }
+
+    /* ── Message Quality Bars ─────────────────────────── */
+    .quality-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .quality-bar-label {
+      width: 130px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+
+    .quality-bar-track {
+      flex: 1;
+      height: 8px;
+      background: var(--canvas-alt);
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .quality-bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.8s ease;
+    }
+
+    .quality-bar-value {
+      width: 36px;
+      font-size: 0.78rem;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--text-primary);
+      text-align: right;
+    }
+
+    /* ── Compare Section ──────────────────────────────── */
+    .compare-section {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px 24px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .compare-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .compare-desc {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      margin-bottom: 16px;
+    }
+
+    .compare-row {
+      display: flex;
+      gap: 12px;
+      align-items: flex-end;
+    }
+
+    .compare-input-group {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .compare-input-group label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .compare-input-group input {
+      background: var(--canvas-alt);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-family: var(--font-mono);
+      outline: none;
+    }
+
+    .compare-input-group input:focus {
+      border-color: var(--purple);
+    }
+
+    .btn-compare {
+      background: var(--teal);
+      color: #0F172A;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: var(--font-sans);
+      white-space: nowrap;
+    }
+
+    .btn-compare:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* ── Compare Results ──────────────────────────────── */
+    .compare-results {
+      margin-top: 24px;
+      display: none;
+    }
+
+    .compare-results.visible { display: block; }
+
+    .compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+
+    .compare-table th {
+      background: var(--canvas-alt);
+      color: var(--text-secondary);
+      padding: 12px 16px;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 700;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .compare-table td {
+      padding: 12px 16px;
+      color: var(--text-primary);
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+    }
+
+    .compare-table tr:hover td { background: var(--canvas-alt); }
+
+    .compare-winner {
+      color: var(--teal);
+      font-weight: 700;
+    }
+
+    .compare-loser {
+      color: var(--text-tertiary);
+    }
+
+    /* ── Responsive ───────────────────────────────────── */
+    @media (max-width: 1200px) {
+      .breakdown-grid { grid-template-columns: repeat(3, 1fr); }
+      .two-col { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 768px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .sidebar-toggle { display: flex; }
+      .sidebar-overlay.open { display: block; }
+      .main { margin-left: 0; }
+      .breakdown-grid { grid-template-columns: repeat(2, 1fr); }
+      .search-row { flex-direction: column; }
+      .topbar { padding: 16px 20px; padding-left: 60px; }
+      .content { padding: 20px 16px; }
+      .profile-header { flex-direction: column; text-align: center; }
+      .overall-score-badge { margin-left: 0; }
+      .churn-stats-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ── Subtle Animations ────────────────────────────── */
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .animate-in {
+      animation: fadeInUp 0.4s ease forwards;
+    }
+
+    .delay-1 { animation-delay: 0.1s; }
+    .delay-2 { animation-delay: 0.2s; }
+    .delay-3 { animation-delay: 0.3s; }
+    .delay-4 { animation-delay: 0.4s; }
+    .delay-5 { animation-delay: 0.5s; }
+  </style>
+</head>
+<body>
+
+  <!-- Sidebar Toggle (mobile) -->
+  <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <h1>EngineerPulse</h1>
+      <span>Contributor Analysis</span>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="index.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        Dashboard
+      </a>
+      <a href="manager-dashboard.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Manager Hub
+      </a>
+      <a href="contributor-analysis.html" class="active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+        Contributor Analysis
+      </a>
+      <a href="pipelines.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        Pipelines
+      </a>
+      <a href="impact.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+        Impact Matrix
+      </a>
+      <a href="team.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Team
+      </a>
+      <div class="sidebar-section-label">Analysis</div>
+      <a href="analyze.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M10 12l2 2 4-4"/></svg>
+        Repo Analyzer
+      </a>
+      <a href="dependency-graph.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="12" r="3"/><line x1="8.7" y1="7.5" x2="15.3" y2="10.5"/><line x1="8.7" y1="16.5" x2="15.3" y2="13.5"/></svg>
+        Dependency Graph
+      </a>
+      <a href="reports.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Report Hub
+      </a>
+      <div class="sidebar-section-label">Sources</div>
+      <a href="config.html#panelGitHub">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+        GitHub
+      </a>
+      <a href="config.html#panelJira">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        Jira
+      </a>
+      <a href="config.html#panelCICD">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        CI/CD
+      </a>
+      <div class="sidebar-section-label">AI Layer</div>
+      <a href="insights.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+        AI Insights
+      </a>
+      <a href="console.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        Review Console
+      </a>
+      <div class="sidebar-section-label">Settings</div>
+      <a href="config.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Configuration
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      Contributor Analysis Engine<br>
+      <span style="font-family: var(--font-mono); font-size: 0.68rem;">v2.5.0-deep-analysis</span>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <div class="main">
+    <div class="topbar">
+      <div class="topbar-title">
+        <h2>Contributor Analysis</h2>
+        <div class="topbar-subtitle">Real-time code change analysis, commit quality, impact patterns & risk assessment — powered by live GitHub data</div>
+      </div>
+    </div>
+
+    <div class="content">
+
+      <!-- Search Panel -->
+      <div class="analysis-search-panel" id="searchPanel">
+        <div class="search-panel-title">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--purple)" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+          Analyze Any GitHub Contributor
+        </div>
+        <div class="search-panel-desc">Enter a repository and contributor username to fetch real-time commit data, analyze code changes, and generate a comprehensive developer profile.</div>
+        <div class="search-row">
+          <div class="search-input-group" style="flex: 1.2;">
+            <label>Analysis Scope</label>
+            <select id="selectScope" onchange="handleScopeChange()" style="background: var(--canvas-alt); color: var(--text-primary); border: 1px solid var(--border); padding: 10px 14px; border-radius: 6px; font-size: 0.88rem; outline: none; font-family: var(--font-sans);">
+              <option value="repo">Single Repository</option>
+              <option value="all">All Monitored Repositories</option>
+            </select>
+          </div>
+          <div class="search-input-group" style="flex: 1.4;" id="groupOwner">
+            <label>Repository Owner</label>
+            <input type="text" id="inputOwner" placeholder="e.g. facebook" value="">
+          </div>
+          <div class="search-input-group" style="flex: 1.4;" id="groupRepo">
+            <label>Repository Name</label>
+            <input type="text" id="inputRepo" placeholder="e.g. react" value="">
+          </div>
+          <div class="search-input-group" style="flex: 1.2;">
+            <label>Contributor Username</label>
+            <input type="text" id="inputLogin" placeholder="e.g. gaearon" value="">
+          </div>
+          <button class="btn-analyze" id="btnAnalyze" onclick="runAnalysis()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+            Run Deep Analysis
+          </button>
+        </div>
+      </div>
+
+      <!-- Loading Overlay -->
+      <div class="loading-overlay" id="loadingOverlay">
+        <div class="spinner"></div>
+        <div class="loading-text">Fetching real-time GitHub data & analyzing commit patterns...</div>
+        <div class="loading-subtext" id="loadingStep">Connecting to GitHub API...</div>
+      </div>
+
+      <!-- Results Container (hidden until analysis completes) -->
+      <div id="resultsContainer">
+
+        <!-- Profile Header -->
+        <div class="profile-header animate-in" id="profileHeader">
+          <img class="profile-avatar" id="profileAvatar" src="" alt="">
+          <div class="profile-info">
+            <div class="profile-name" id="profileName">—</div>
+            <div class="profile-handle" id="profileHandle">@—</div>
+            <div class="profile-bio" id="profileBio"></div>
+            <div class="profile-meta-row">
+              <div class="profile-meta-item" id="profileLocation">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                <span>—</span>
+              </div>
+              <div class="profile-meta-item" id="profileCompany">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
+                <span>—</span>
+              </div>
+              <div class="profile-meta-item" id="profileRepos">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                <span>—</span>
+              </div>
+              <div class="profile-meta-item" id="profileFollowers">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                <span>—</span>
+              </div>
+              <a id="profileLink" href="#" target="_blank" style="font-size: 0.78rem; color: var(--purple); font-weight: 600; text-decoration: none;">View on GitHub →</a>
+            </div>
+          </div>
+          <div class="overall-score-badge">
+            <div class="score-ring">
+              <svg viewBox="0 0 100 100">
+                <circle class="score-ring-bg" cx="50" cy="50" r="42"/>
+                <circle class="score-ring-fill" id="scoreRing" cx="50" cy="50" r="42" stroke-dasharray="263.89" stroke-dashoffset="263.89"/>
+              </svg>
+              <div class="score-ring-text" id="overallScoreText">—</div>
+            </div>
+            <div class="score-label">Overall Score</div>
+          </div>
+        </div>
+
+        <!-- Score Breakdown Cards -->
+        <div class="breakdown-grid animate-in delay-1" id="breakdownGrid">
+          <div class="breakdown-card" id="bdMessageQuality">
+            <div class="breakdown-icon" style="background: var(--purple-dim); color: var(--purple);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/></svg></div>
+            <div class="breakdown-score" id="bdMsgScore">—</div>
+            <div class="breakdown-label">Message Quality</div>
+            <div class="breakdown-detail" id="bdMsgDetail">—</div>
+          </div>
+          <div class="breakdown-card" id="bdConsistency">
+            <div class="breakdown-icon" style="background: var(--blue-dim); color: var(--blue);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div>
+            <div class="breakdown-score" id="bdConsScore">—</div>
+            <div class="breakdown-label">Consistency</div>
+            <div class="breakdown-detail" id="bdConsDetail">—</div>
+          </div>
+          <div class="breakdown-card" id="bdVolume">
+            <div class="breakdown-icon" style="background: var(--teal-dim); color: var(--teal);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></div>
+            <div class="breakdown-score" id="bdVolScore">—</div>
+            <div class="breakdown-label">Code Volume</div>
+            <div class="breakdown-detail" id="bdVolDetail">—</div>
+          </div>
+          <div class="breakdown-card" id="bdDiversity">
+            <div class="breakdown-icon" style="background: var(--amber-dim); color: var(--amber);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></div>
+            <div class="breakdown-score" id="bdDivScore">—</div>
+            <div class="breakdown-label">File Diversity</div>
+            <div class="breakdown-detail" id="bdDivDetail">—</div>
+          </div>
+          <div class="breakdown-card" id="bdRisk">
+            <div class="breakdown-icon" style="background: var(--red-dim); color: var(--red);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+            <div class="breakdown-score" id="bdRiskScore">—</div>
+            <div class="breakdown-label">Risk Score</div>
+            <div class="breakdown-detail" id="bdRiskDetail">—</div>
+          </div>
+        </div>
+
+        <!-- Cross-Repository Breakdown Card -->
+        <div class="card animate-in delay-2" id="repoBreakdownCard" style="display: none;">
+          <div class="card-header">
+            <div class="card-title">Cross-Repository Contribution Distribution</div>
+            <span class="risk-badge risk-low">All Monitored Repositories</span>
+          </div>
+          <div class="card-body">
+            <div style="font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 12px;">Breakdown of commit contributions across all monitored codebase repositories:</div>
+            <div id="repoBreakdownList" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px;"></div>
+          </div>
+        </div>
+
+        <!-- Row 1: Commit Message Quality + Code Churn -->
+        <div class="two-col animate-in delay-2">
+          <!-- Commit Message Quality -->
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Commit Message Quality</div>
+              <span class="risk-badge" id="msgQualityBadge">—</span>
+            </div>
+            <div class="card-body">
+              <div id="msgQualityBars"></div>
+              <div style="margin-top: 16px; padding: 12px; background: var(--canvas-alt); border-radius: 8px; border: 1px solid var(--border);">
+                <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px;">Detected Patterns</div>
+                <div id="msgPatterns" style="font-size: 0.82rem; color: var(--text-secondary);"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Code Churn Analysis -->
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Code Churn Analysis</div>
+              <div class="dev-type-badge" id="devTypeBadge">—</div>
+            </div>
+            <div class="card-body">
+              <div class="churn-stats-grid" id="churnStatsGrid"></div>
+              <div class="chart-container">
+                <canvas id="churnChart"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 2: File Impact + Commit Patterns -->
+        <div class="two-col animate-in delay-3">
+          <!-- File Impact Analysis -->
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">File Impact Analysis</div>
+              <span id="fileSpecBadge" class="risk-badge" style="background: var(--blue-dim); color: var(--blue); border-color: rgba(59, 130, 246, 0.3);">—</span>
+            </div>
+            <div class="card-body">
+              <div style="font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 6px; font-weight: 600;">File Types Modified</div>
+              <div class="file-ext-grid" id="fileExtGrid"></div>
+              <div style="margin-top: 20px; font-size: 0.78rem; color: var(--text-secondary); font-weight: 600; margin-bottom: 2px;">Top Modified Files</div>
+              <ul class="top-files-list" id="topFilesList"></ul>
+            </div>
+          </div>
+
+          <!-- Commit Patterns / Heatmap -->
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Commit Activity Patterns</div>
+              <span id="activityBadge" class="risk-badge" style="background: var(--emerald-dim); color: var(--emerald); border-color: rgba(16, 185, 129, 0.3);">—</span>
+            </div>
+            <div class="card-body">
+              <div style="font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 12px; font-weight: 600;">Activity Heatmap (Day × Hour)</div>
+              <div id="heatmapContainer"></div>
+              <div style="margin-top: 20px;">
+                <div class="chart-container" style="height: 180px;">
+                  <canvas id="dayChart"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 3: Risk Assessment + Commit Timeline -->
+        <div class="two-col animate-in delay-4">
+          <!-- Risk Assessment -->
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Risk Assessment</div>
+              <span class="risk-badge" id="riskBadge">—</span>
+            </div>
+            <div class="card-body">
+              <div class="chart-container" style="height: 220px;">
+                <canvas id="riskRadar"></canvas>
+              </div>
+              <ul class="risk-notes-list" id="riskNotesList"></ul>
+            </div>
+          </div>
+
+          <!-- Commit Timeline -->
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Commit History (with Diffs)</div>
+              <span style="font-size: 0.75rem; color: var(--text-tertiary); font-family: var(--font-mono);" id="commitCountLabel">0 commits</span>
+            </div>
+            <div class="card-body" style="padding: 12px;">
+              <div class="commit-timeline" id="commitTimeline"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Compare Contributors Section -->
+        <div class="compare-section animate-in delay-5">
+          <div class="compare-title">Compare Contributors</div>
+          <div class="compare-desc">Enter a second contributor username to compare side-by-side across all metrics. Uses the same repository.</div>
+          <div class="compare-row">
+            <div class="compare-input-group">
+              <label>Compare With</label>
+              <input type="text" id="compareLogin" placeholder="e.g. acdlite">
+            </div>
+            <button class="btn-compare" id="btnCompare" onclick="runCompare()">Compare</button>
+          </div>
+          <div class="compare-results" id="compareResults">
+            <table class="compare-table" id="compareTable">
+              <thead>
+                <tr>
+                  <th>Metric</th>
+                  <th id="compare1Name">Contributor 1</th>
+                  <th id="compare2Name">Contributor 2</th>
+                  <th>Winner</th>
+                </tr>
+              </thead>
+              <tbody id="compareBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </div><!-- end resultsContainer -->
+
+    </div><!-- end content -->
+  </div><!-- end main -->
+
+  <script>
+    // ─── State ──────────────────────────────────────────
+    let currentData = null;
+    let charts = {};
+
+    function handleScopeChange() {
+      const scope = document.getElementById('selectScope').value;
+      const ownerInput = document.getElementById('inputOwner');
+      const repoInput = document.getElementById('inputRepo');
+      if (scope === 'all') {
+        ownerInput.disabled = true;
+        repoInput.disabled = true;
+        ownerInput.value = '';
+        repoInput.value = '';
+        ownerInput.placeholder = 'All Monitored Repos';
+        repoInput.placeholder = 'All Monitored Repos';
+        ownerInput.style.opacity = '0.5';
+        repoInput.style.opacity = '0.5';
+      } else {
+        ownerInput.disabled = false;
+        repoInput.disabled = false;
+        ownerInput.placeholder = 'e.g. facebook';
+        repoInput.placeholder = 'e.g. react';
+        ownerInput.style.opacity = '1';
+        repoInput.style.opacity = '1';
+      }
+    }
+
+    // ─── URL Params Pre-fill ────────────────────────────
+    (function() {
+      const params = new URLSearchParams(window.location.search);
+      const scopeParam = params.get('scope');
+      const ownerParam = params.get('owner');
+      const repoParam = params.get('repo');
+      const loginParam = params.get('login');
+
+      if (scopeParam === 'all' || ownerParam === 'all' || repoParam === 'all') {
+        document.getElementById('selectScope').value = 'all';
+        handleScopeChange();
+      }
+
+      if (ownerParam && ownerParam !== 'all') document.getElementById('inputOwner').value = ownerParam;
+      if (repoParam && repoParam !== 'all') document.getElementById('inputRepo').value = repoParam;
+      if (loginParam) document.getElementById('inputLogin').value = loginParam;
+
+      if (loginParam && (scopeParam === 'all' || (ownerParam && repoParam))) {
+        setTimeout(runAnalysis, 300);
+      }
+    })();
+
+    // ─── Run Analysis ───────────────────────────────────
+    async function runAnalysis() {
+      const scope = document.getElementById('selectScope').value;
+      const owner = document.getElementById('inputOwner').value.trim();
+      const repo = document.getElementById('inputRepo').value.trim();
+      const login = document.getElementById('inputLogin').value.trim();
+
+      if (!login) {
+        alert('Please enter a contributor username.');
+        return;
+      }
+      if (scope === 'repo' && (!owner || !repo)) {
+        alert('Please enter repository owner and repository name for single repository analysis, or switch scope to "All Monitored Repositories".');
+        return;
+      }
+
+      const btn = document.getElementById('btnAnalyze');
+      const loading = document.getElementById('loadingOverlay');
+      const results = document.getElementById('resultsContainer');
+
+      btn.disabled = true;
+      results.classList.remove('visible');
+      loading.classList.add('visible');
+
+      // Animated loading steps
+      const steps = [
+        'Fetching contributor profile from GitHub...',
+        'Downloading recent commit history...',
+        'Fetching individual commit diffs & stats...',
+        'Analyzing commit message quality...',
+        'Computing code churn metrics...',
+        'Building file impact analysis...',
+        'Detecting commit patterns & activity heatmap...',
+        'Running risk assessment...',
+        'Calculating overall developer score...'
+      ];
+      let stepIdx = 0;
+      const stepInterval = setInterval(() => {
+        if (stepIdx < steps.length) {
+          document.getElementById('loadingStep').textContent = steps[stepIdx];
+          stepIdx++;
+        }
+      }, 800);
+
+      try {
+        const fetchUrl = scope === 'all'
+          ? `/api/analysis/contributor-deep?login=${encodeURIComponent(login)}&scope=all`
+          : `/api/analysis/contributor-deep?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}&login=${encodeURIComponent(login)}&scope=repo`;
+
+        const res = await fetch(fetchUrl);
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.error || 'Analysis failed');
+        }
+
+        clearInterval(stepInterval);
+        currentData = data;
+
+        // Update URL for sharing
+        const url = new URL(window.location);
+        url.searchParams.set('scope', scope);
+        if (scope === 'repo') {
+          url.searchParams.set('owner', owner);
+          url.searchParams.set('repo', repo);
+        } else {
+          url.searchParams.delete('owner');
+          url.searchParams.delete('repo');
+        }
+        url.searchParams.set('login', login);
+        window.history.replaceState({}, '', url);
+
+        renderResults(data);
+        loading.classList.remove('visible');
+        results.classList.add('visible');
+      } catch (err) {
+        clearInterval(stepInterval);
+        loading.classList.remove('visible');
+        alert('Analysis failed: ' + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // ─── Render All Results ─────────────────────────────
+    function renderResults(data) {
+      renderProfile(data);
+      renderOverallScore(data);
+      renderBreakdown(data);
+      renderRepoBreakdown(data);
+      renderMessageQuality(data);
+      renderCodeChurn(data);
+      renderFileImpact(data);
+      renderCommitPatterns(data);
+      renderRiskAssessment(data);
+      renderCommitTimeline(data);
+    }
+
+    function renderRepoBreakdown(data) {
+      const card = document.getElementById('repoBreakdownCard');
+      if (!card) return;
+
+      const bd = data.repoBreakdown || {};
+      const entries = Object.entries(bd);
+
+      if (entries.length > 0 && data.scope === 'all') {
+        card.style.display = 'block';
+        const list = document.getElementById('repoBreakdownList');
+        list.innerHTML = entries.map(([repoName, count]) => `
+          <div style="background: var(--canvas-alt); border: 1px solid var(--border); padding: 12px 16px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between;">
+            <span style="font-family: var(--font-mono); font-weight: 700; color: var(--purple); font-size: 0.88rem;">${repoName}</span>
+            <span style="font-family: var(--font-mono); font-size: 0.8rem; font-weight: 600; background: var(--purple-dim); color: var(--purple); padding: 2px 8px; border-radius: 12px;">${count} commit${count !== 1 ? 's' : ''}</span>
+          </div>
+        `).join('');
+      } else {
+        card.style.display = 'none';
+      }
+    }
+
+    // ─── Profile Header ─────────────────────────────────
+    function renderProfile(data) {
+      const p = data.profile;
+      document.getElementById('profileAvatar').src = p.avatarUrl || `https://avatars.githubusercontent.com/u/${p.login}?v=4`;
+      document.getElementById('profileName').textContent = p.name || p.login;
+      document.getElementById('profileHandle').textContent = `@${p.login}`;
+      document.getElementById('profileBio').textContent = p.bio || '';
+      document.getElementById('profileLocation').querySelector('span').textContent = p.location || 'Unknown';
+      document.getElementById('profileCompany').querySelector('span').textContent = p.company || '—';
+      document.getElementById('profileRepos').querySelector('span').textContent = `${p.publicRepos || 0} repos`;
+      document.getElementById('profileFollowers').querySelector('span').textContent = `${(p.followers || 0).toLocaleString()} followers`;
+      document.getElementById('profileLink').href = p.profileUrl || `https://github.com/${p.login}`;
+    }
+
+    // ─── Overall Score Ring ─────────────────────────────
+    function renderOverallScore(data) {
+      const score = data.overallScore || 0;
+      const ring = document.getElementById('scoreRing');
+      const circumference = 2 * Math.PI * 42;
+      const offset = circumference - (score / 100) * circumference;
+
+      // Color based on score
+      let color = '#EF4444';
+      if (score >= 80) color = '#10B981';
+      else if (score >= 60) color = '#3B82F6';
+      else if (score >= 40) color = '#F5A623';
+
+      ring.style.stroke = color;
+      setTimeout(() => { ring.style.strokeDashoffset = offset; }, 100);
+      document.getElementById('overallScoreText').textContent = Math.round(score);
+      document.getElementById('overallScoreText').style.color = color;
+    }
+
+    // ─── Breakdown Cards ────────────────────────────────
+    function renderBreakdown(data) {
+      const bd = data.scoreBreakdown || {};
+
+      document.getElementById('bdMsgScore').textContent = Math.round(bd.messageQuality || 0);
+      document.getElementById('bdMsgDetail').textContent = `Weight: 25%`;
+
+      document.getElementById('bdConsScore').textContent = Math.round(bd.consistency || 0);
+      document.getElementById('bdConsDetail').textContent = `Weight: 20%`;
+
+      document.getElementById('bdVolScore').textContent = Math.round(bd.codeVolume || 0);
+      document.getElementById('bdVolDetail').textContent = `Weight: 20%`;
+
+      document.getElementById('bdDivScore').textContent = Math.round(bd.fileDiversity || 0);
+      document.getElementById('bdDivDetail').textContent = `Weight: 15%`;
+
+      const riskPenalty = bd.riskPenalty || 0;
+      document.getElementById('bdRiskScore').textContent = riskPenalty > 0 ? `-${Math.round(riskPenalty)}` : '0';
+      document.getElementById('bdRiskScore').style.color = riskPenalty > 10 ? 'var(--red)' : 'var(--emerald)';
+      document.getElementById('bdRiskDetail').textContent = `Penalty: -${Math.round(riskPenalty)}%`;
+    }
+
+    // ─── Message Quality ────────────────────────────────
+    function renderMessageQuality(data) {
+      const mq = data.messageQuality || {};
+      const score = mq.score || 0;
+
+      // Badge
+      const badge = document.getElementById('msgQualityBadge');
+      if (score >= 75) { badge.className = 'risk-badge risk-low'; badge.textContent = 'Excellent'; }
+      else if (score >= 50) { badge.className = 'risk-badge risk-moderate'; badge.textContent = 'Decent'; }
+      else { badge.className = 'risk-badge risk-high'; badge.textContent = 'Needs Work'; }
+
+      // Bars
+      const bars = [
+        { label: 'Length Score', value: mq.lengthScore || 0, max: 100, color: 'var(--purple)' },
+        { label: 'Conventional', value: mq.conventionalScore || 0, max: 100, color: 'var(--blue)' },
+        { label: 'Issue References', value: mq.issueRefScore || 0, max: 100, color: 'var(--teal)' },
+        { label: 'Descriptiveness', value: mq.descriptiveScore || 0, max: 100, color: 'var(--emerald)' },
+      ];
+
+      const container = document.getElementById('msgQualityBars');
+      container.innerHTML = bars.map(b => `
+        <div class="quality-bar-row">
+          <div class="quality-bar-label">${b.label}</div>
+          <div class="quality-bar-track">
+            <div class="quality-bar-fill" style="width: ${b.value}%; background: ${b.color};"></div>
+          </div>
+          <div class="quality-bar-value">${Math.round(b.value)}</div>
+        </div>
+      `).join('');
+
+      // Patterns
+      const patterns = document.getElementById('msgPatterns');
+      const patternNotes = mq.patternNotes || [];
+      patterns.innerHTML = patternNotes.length > 0
+        ? patternNotes.map(n => `<div style="margin-bottom: 4px;">• ${n}</div>`).join('')
+        : '<div style="color: var(--emerald);">No concerning patterns detected</div>';
+    }
+
+    // ─── Code Churn ─────────────────────────────────────
+    function renderCodeChurn(data) {
+      const cc = data.codeChurn || {};
+
+      // Dev type badge
+      const badge = document.getElementById('devTypeBadge');
+      const cls = cc.classification === 'Builder' ? 'dev-type-builder' : cc.classification === 'Refactorer' ? 'dev-type-refactorer' : 'dev-type-cleaner';
+      badge.className = `dev-type-badge ${cls}`;
+      badge.textContent = cc.classification;
+
+      // Stats grid
+      const grid = document.getElementById('churnStatsGrid');
+      grid.innerHTML = `
+        <div class="churn-stat">
+          <div class="churn-stat-value stat-add">+${(cc.totalAdditions || 0).toLocaleString()}</div>
+          <div class="churn-stat-label">Total Additions</div>
+        </div>
+        <div class="churn-stat">
+          <div class="churn-stat-value stat-del">-${(cc.totalDeletions || 0).toLocaleString()}</div>
+          <div class="churn-stat-label">Total Deletions</div>
+        </div>
+        <div class="churn-stat">
+          <div class="churn-stat-value" style="color: var(--blue);">${(cc.netChange || 0).toLocaleString()}</div>
+          <div class="churn-stat-label">Net Change</div>
+        </div>
+      `;
+
+      // Churn chart (per-commit additions vs deletions)
+      const commits = data.commitHistory || [];
+      const labels = commits.slice(0, 15).map(c => c.sha?.slice(0, 5) || '—').reverse();
+      const additions = commits.slice(0, 15).map(c => c.additions || 0).reverse();
+      const deletions = commits.slice(0, 15).map(c => -(c.deletions || 0)).reverse();
+
+      if (charts.churn) charts.churn.destroy();
+      charts.churn = new Chart(document.getElementById('churnChart'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Additions', data: additions, backgroundColor: 'rgba(16, 185, 129, 0.7)', borderRadius: 3 },
+            { label: 'Deletions', data: deletions, backgroundColor: 'rgba(239, 68, 68, 0.7)', borderRadius: 3 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { font: { size: 11 } } } },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { family: "'JetBrains Mono'", size: 9 } } },
+            y: { grid: { color: 'rgba(0,0,0,0.05)' }, ticks: { font: { size: 10 } } }
+          }
+        }
+      });
+    }
+
+    // ─── File Impact ────────────────────────────────────
+    function renderFileImpact(data) {
+      const fi = data.fileImpact || {};
+
+      // Specialization badge
+      const badge = document.getElementById('fileSpecBadge');
+      badge.textContent = fi.specialization || 'Generalist';
+
+      // Extension grid
+      const extGrid = document.getElementById('fileExtGrid');
+      const exts = fi.extensionBreakdown || {};
+      const sorted = Object.entries(exts).sort((a, b) => b[1] - a[1]).slice(0, 12);
+      extGrid.innerHTML = sorted.map(([ext, count]) => `
+        <div class="file-ext-item">
+          <div class="file-ext-name">${ext}</div>
+          <div class="file-ext-count">${count} file${count !== 1 ? 's' : ''}</div>
+        </div>
+      `).join('');
+
+      // Top files
+      const filesList = document.getElementById('topFilesList');
+      const topFiles = fi.topFiles || [];
+      filesList.innerHTML = topFiles.slice(0, 8).map(f => `
+        <li class="top-file-item">
+          <span class="top-file-name" title="${f.filename}">${f.filename}</span>
+          <span class="top-file-changes">+${f.additions || 0} / -${f.deletions || 0}</span>
+        </li>
+      `).join('');
+    }
+
+    // ─── Commit Patterns & Heatmap ──────────────────────
+    function renderCommitPatterns(data) {
+      const cp = data.commitPatterns || {};
+
+      // Activity badge
+      const badge = document.getElementById('activityBadge');
+      badge.textContent = cp.activityType || 'Unknown';
+
+      // Heatmap
+      const container = document.getElementById('heatmapContainer');
+      const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      const dayHourMap = cp.dayHourMap || {};
+
+      let maxVal = 0;
+      for (const day of dayNames) {
+        for (let h = 0; h < 24; h++) {
+          const val = dayHourMap[day]?.[h] || 0;
+          if (val > maxVal) maxVal = val;
+        }
+      }
+
+      // Only show every 3rd hour label
+      const hourLabels = Array.from({ length: 24 }, (_, i) => i % 3 === 0 ? `${i}h` : '');
+
+      let html = '';
+      for (const day of dayNames) {
+        html += `<div class="heatmap-row">`;
+        html += `<div class="heatmap-label">${day}</div>`;
+        for (let h = 0; h < 24; h++) {
+          const val = dayHourMap[day]?.[h] || 0;
+          const intensity = maxVal > 0 ? val / maxVal : 0;
+          const bg = intensity === 0
+            ? '#F1F5F9'
+            : `rgba(139, 92, 246, ${0.15 + intensity * 0.85})`;
+          html += `<div class="heatmap-cell" style="background: ${bg};" title="${day} ${h}:00 — ${val} commit${val !== 1 ? 's' : ''}"></div>`;
+        }
+        html += `</div>`;
+      }
+      html += `<div class="hour-labels">${hourLabels.map(l => `<div class="hour-label">${l}</div>`).join('')}</div>`;
+      container.innerHTML = html;
+
+      // Day of week bar chart
+      const dayCounts = dayNames.map(d => cp.dayOfWeek?.[d] || 0);
+      if (charts.day) charts.day.destroy();
+      charts.day = new Chart(document.getElementById('dayChart'), {
+        type: 'bar',
+        data: {
+          labels: dayNames,
+          datasets: [{
+            label: 'Commits',
+            data: dayCounts,
+            backgroundColor: dayNames.map((_, i) => i < 5 ? 'rgba(59, 130, 246, 0.7)' : 'rgba(139, 92, 246, 0.5)'),
+            borderRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 10, weight: '600' } } },
+            y: { grid: { color: 'rgba(0,0,0,0.05)' }, beginAtZero: true, ticks: { font: { size: 10 }, stepSize: 1 } }
+          }
+        }
+      });
+    }
+
+    // ─── Risk Assessment ────────────────────────────────
+    function renderRiskAssessment(data) {
+      const ra = data.riskAssessment || {};
+
+      // Badge
+      const badge = document.getElementById('riskBadge');
+      const level = (ra.level || 'low').toLowerCase();
+      badge.className = `risk-badge risk-${level}`;
+      badge.textContent = level === 'low' ? 'Low Risk' : level === 'moderate' ? 'Moderate Risk' : 'High Risk';
+
+      // Radar chart
+      if (charts.riskRadar) charts.riskRadar.destroy();
+      charts.riskRadar = new Chart(document.getElementById('riskRadar'), {
+        type: 'radar',
+        data: {
+          labels: ['Large Commits', 'Merge Ratio', 'Bug-Fix Ratio', 'Force/Revert', 'Vague Messages'],
+          datasets: [{
+            label: 'Risk Factors',
+            data: [
+              Math.min(100, (ra.largeCommitCount || 0) * 20),
+              Math.round((ra.mergeCommitRatio || 0) * 100),
+              Math.round((ra.bugFixRatio || 0) * 100),
+              Math.min(100, (ra.forceRevertCount || 0) * 25),
+              Math.min(100, (ra.vagueMessageCount || 0) * 15)
+            ],
+            backgroundColor: 'rgba(239, 68, 68, 0.15)',
+            borderColor: 'rgba(239, 68, 68, 0.6)',
+            borderWidth: 2,
+            pointBackgroundColor: 'rgba(239, 68, 68, 0.8)',
+            pointRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            r: {
+              beginAtZero: true,
+              max: 100,
+              ticks: { font: { size: 9 }, stepSize: 25 },
+              pointLabels: { font: { size: 10, weight: '600' } },
+              grid: { color: 'rgba(0,0,0,0.06)' }
+            }
+          }
+        }
+      });
+
+      // Risk notes
+      const notesList = document.getElementById('riskNotesList');
+      const notes = ra.riskNotes || [];
+      notesList.innerHTML = notes.map(note => {
+        const isGood = note.toLowerCase().includes('no ') || note.toLowerCase().includes('good') || note.toLowerCase().includes('clean') || note.toLowerCase().includes('impact') || note.toLowerCase().includes('maintenance');
+        return `
+          <li class="risk-note-item">
+            <div class="risk-note-icon" style="background: ${isGood ? 'var(--emerald-dim)' : 'var(--amber-dim)'}; color: ${isGood ? 'var(--emerald)' : 'var(--amber)'};">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+            </div>
+            <span>${note}</span>
+          </li>
+        `;
+      }).join('');
+    }
+
+    // ─── Commit Timeline ────────────────────────────────
+    function renderCommitTimeline(data) {
+      const commits = data.commitHistory || [];
+      document.getElementById('commitCountLabel').textContent = `${commits.length} commits analyzed`;
+
+      const timeline = document.getElementById('commitTimeline');
+      timeline.innerHTML = commits.map(c => {
+        const d = new Date(c.date);
+        const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const repoTag = c.repoName ? `<span style="font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-tertiary); background: var(--canvas-alt); padding: 2px 6px; border-radius: 4px; border: 1px solid var(--border); margin-right: 6px;">${c.repoName}</span>` : '';
+        const url = c.url || (c.repoName ? `https://github.com/${c.repoName}/commit/${c.fullSha || c.sha}` : `https://github.com/${document.getElementById('inputOwner').value}/${document.getElementById('inputRepo').value}/commit/${c.fullSha || c.sha}`);
+        return `
+          <a href="${url}" target="_blank" class="commit-item" style="text-decoration: none; color: inherit;">
+            <span class="commit-sha">${(c.sha || '').slice(0, 7)}</span>
+            <span class="commit-msg" title="${(c.message || '').replace(/"/g, '&quot;')}">${repoTag}${c.message || '—'}</span>
+            <span class="commit-stats">
+              <span class="stat-add">+${(c.additions || 0).toLocaleString()}</span>
+              <span class="stat-del">-${(c.deletions || 0).toLocaleString()}</span>
+            </span>
+            <span class="commit-date">${dateStr}</span>
+          </a>
+        `;
+      }).join('');
+    }
+
+    // ─── Compare ────────────────────────────────────────
+    async function runCompare() {
+      const compareLogin = document.getElementById('compareLogin').value.trim();
+      if (!compareLogin) return alert('Enter a contributor username to compare.');
+      if (!currentData) return alert('Run an analysis first.');
+
+      const owner = document.getElementById('inputOwner').value.trim();
+      const repo = document.getElementById('inputRepo').value.trim();
+      const btn = document.getElementById('btnCompare');
+      btn.disabled = true;
+      btn.textContent = 'Analyzing...';
+
+      try {
+        const res = await fetch(`/api/analysis/contributor-deep?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}&login=${encodeURIComponent(compareLogin)}`);
+        const data2 = await res.json();
+        if (!res.ok) throw new Error(data2.error || 'Compare failed');
+
+        renderComparison(currentData, data2);
+        document.getElementById('compareResults').classList.add('visible');
+      } catch (err) {
+        alert('Compare failed: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Compare';
+      }
+    }
+
+    function renderComparison(d1, d2) {
+      const name1 = d1.profile?.login || 'Contributor 1';
+      const name2 = d2.profile?.login || 'Contributor 2';
+      document.getElementById('compare1Name').textContent = `@${name1}`;
+      document.getElementById('compare2Name').textContent = `@${name2}`;
+
+      const metrics = [
+        { label: 'Overall Score', v1: d1.overallScore || 0, v2: d2.overallScore || 0, format: v => Math.round(v) + '/100', higherBetter: true },
+        { label: 'Message Quality', v1: d1.messageQuality?.score || 0, v2: d2.messageQuality?.score || 0, format: v => Math.round(v), higherBetter: true },
+        { label: 'Total Additions', v1: d1.codeChurn?.totalAdditions || 0, v2: d2.codeChurn?.totalAdditions || 0, format: v => '+' + v.toLocaleString(), higherBetter: true },
+        { label: 'Total Deletions', v1: d1.codeChurn?.totalDeletions || 0, v2: d2.codeChurn?.totalDeletions || 0, format: v => '-' + v.toLocaleString(), higherBetter: false },
+        { label: 'Files Touched', v1: d1.fileImpact?.totalFilesTouched || 0, v2: d2.fileImpact?.totalFilesTouched || 0, format: v => v.toLocaleString(), higherBetter: true },
+        { label: 'Directories', v1: d1.fileImpact?.breadthScore || 0, v2: d2.fileImpact?.breadthScore || 0, format: v => v, higherBetter: true },
+        { label: 'Commits Analyzed', v1: d1.commitHistory?.length || 0, v2: d2.commitHistory?.length || 0, format: v => v, higherBetter: true },
+        { label: 'Risk Level', v1: d1.riskAssessment?.level || 'Low', v2: d2.riskAssessment?.level || 'Low', format: v => v, higherBetter: false, isText: true },
+        { label: 'Dev Type', v1: d1.codeChurn?.classification || '—', v2: d2.codeChurn?.classification || '—', format: v => v, isText: true, noWinner: true },
+      ];
+
+      const body = document.getElementById('compareBody');
+      body.innerHTML = metrics.map(m => {
+        let winner = '';
+        if (m.noWinner) {
+          winner = '—';
+        } else if (m.isText) {
+          const riskOrder = { 'Low': 1, 'Moderate': 2, 'High': 3 };
+          const r1 = riskOrder[m.v1] || 0;
+          const r2 = riskOrder[m.v2] || 0;
+          winner = r1 < r2 ? `@${name1}` : r1 > r2 ? `@${name2}` : 'Tie';
+        } else {
+          if (m.higherBetter) {
+            winner = m.v1 > m.v2 ? `@${name1}` : m.v1 < m.v2 ? `@${name2}` : 'Tie';
+          } else {
+            winner = m.v1 < m.v2 ? `@${name1}` : m.v1 > m.v2 ? `@${name2}` : 'Tie';
+          }
+        }
+
+        const w1 = !m.noWinner && winner === `@${name1}`;
+        const w2 = !m.noWinner && winner === `@${name2}`;
+
+        return `<tr>
+          <td style="color: var(--text-secondary); font-family: var(--font-sans);">${m.label}</td>
+          <td class="${w1 ? 'compare-winner' : (w2 ? 'compare-loser' : '')}">${m.format(m.v1)}</td>
+          <td class="${w2 ? 'compare-winner' : (w1 ? 'compare-loser' : '')}">${m.format(m.v2)}</td>
+          <td style="color: var(--teal); font-weight: 700; font-family: var(--font-sans);">${winner}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    // Mobile sidebar toggle
+    const sidebarToggle = document.getElementById('sidebarToggle');
+    const sidebarOverlay = document.getElementById('sidebarOverlay');
+    const sidebar = document.getElementById('sidebar');
+
+    if (sidebarToggle && sidebarOverlay && sidebar) {
+      sidebarToggle.addEventListener('click', () => {
+        sidebar.classList.toggle('open');
+        sidebarOverlay.classList.toggle('open');
+      });
+      sidebarOverlay.addEventListener('click', () => {
+        sidebar.classList.remove('open');
+        sidebarOverlay.classList.remove('open');
+      });
+    }
+  </script>
+</body>
+</html>

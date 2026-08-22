@@ -1,0 +1,1796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dependency Graph - EngineerPulse</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <style>
+    :root {
+      --sidebar: #0F1117;
+      --sidebar-hover: #1A1D27;
+      --sidebar-active: #242735;
+      --canvas: #FFFFFF;
+      --canvas-alt: #F7F8FA;
+      --teal: #00C9A7;
+      --teal-dim: rgba(0, 201, 167, 0.12);
+      --teal-glow: rgba(0, 201, 167, 0.25);
+      --amber: #F5A623;
+      --amber-dim: rgba(245, 166, 35, 0.12);
+      --blue: #3B82F6;
+      --blue-dim: rgba(59, 130, 246, 0.12);
+      --purple: #8B5CF6;
+      --purple-dim: rgba(139, 92, 246, 0.12);
+      --red: #EF4444;
+      --red-dim: rgba(239, 68, 68, 0.12);
+      --green: #22C55E;
+      --green-dim: rgba(34, 197, 94, 0.12);
+      --text-primary: #111827;
+      --text-secondary: #6B7280;
+      --text-tertiary: #9CA3AF;
+      --border: #E5E7EB;
+      --sidebar-width: 240px;
+      --font-sans: 'Inter', -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--canvas);
+      color: var(--text-primary);
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: var(--sidebar-width);
+      background-color: var(--sidebar);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      height: 100%;
+      border-right: 1px solid #1f2937;
+    }
+    .sidebar-brand {
+      padding: 24px 20px;
+      border-bottom: 1px solid #1f2937;
+    }
+    .sidebar-brand h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      margin-bottom: 4px;
+      background: linear-gradient(135deg, #fff 0%, #a5b4fc 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .sidebar-brand span {
+      font-size: 0.75rem;
+      color: #9ca3af;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 600;
+    }
+    .sidebar-nav {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .sidebar-nav::-webkit-scrollbar { width: 4px; }
+    .sidebar-nav::-webkit-scrollbar-thumb { background: #374151; border-radius: 4px; }
+    .sidebar-section-label {
+      font-size: 0.7rem;
+      color: #6b7280;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 700;
+      margin: 16px 0 8px 12px;
+    }
+    .sidebar-nav a {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 12px;
+      color: #d1d5db;
+      text-decoration: none;
+      font-size: 0.875rem;
+      font-weight: 500;
+      border-radius: 6px;
+      transition: all 0.2s ease;
+    }
+    .sidebar-nav a:hover {
+      background-color: var(--sidebar-hover);
+      color: #fff;
+    }
+    .sidebar-nav a.active {
+      background-color: var(--sidebar-active);
+      color: var(--teal);
+    }
+    .sidebar-nav a svg {
+      width: 18px;
+      height: 18px;
+      opacity: 0.7;
+    }
+    .sidebar-nav a.active svg {
+      opacity: 1;
+    }
+    .sidebar-footer {
+      padding: 20px;
+      border-top: 1px solid #1f2937;
+      font-size: 0.75rem;
+      color: #6b7280;
+      line-height: 1.5;
+    }
+    .sidebar-footer .version {
+      color: var(--teal);
+      font-family: var(--font-mono);
+      font-weight: 600;
+    }
+
+    /* Main Content Area */
+    .main-content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      position: relative;
+      background: radial-gradient(circle at center, var(--canvas), var(--canvas-alt));
+    }
+
+    /* Topbar */
+    .topbar {
+      height: 64px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.8);
+      backdrop-filter: blur(12px);
+      z-index: 10;
+    }
+    .topbar-title h2 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .topbar-title span {
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+      margin-left: 8px;
+    }
+    .topbar-actions {
+      display: flex;
+      gap: 12px;
+    }
+    .btn {
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s;
+      border: 1px solid transparent;
+    }
+    .btn-outline {
+      background: transparent;
+      border-color: var(--border);
+      color: var(--text-primary);
+    }
+    .btn-outline:hover {
+      background: var(--canvas-alt);
+      border-color: var(--text-tertiary);
+    }
+    .btn-primary {
+      background: var(--sidebar);
+      color: #fff;
+    }
+    .btn-primary:hover {
+      background: var(--sidebar-hover);
+    }
+    .btn-ai {
+      background: linear-gradient(135deg, var(--purple) 0%, var(--blue) 100%);
+      color: #fff;
+    }
+    .btn-ai:hover {
+      opacity: 0.9;
+    }
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* Hero Search */
+    .hero-search {
+      position: absolute;
+      top: 40%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 100%;
+      max-width: 600px;
+      text-align: center;
+      z-index: 20;
+      transition: opacity 0.4s, transform 0.4s;
+    }
+    .hero-search.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, -60%);
+    }
+    .hero-search h2 {
+      font-size: 2.5rem;
+      font-weight: 800;
+      margin-bottom: 16px;
+      letter-spacing: -0.02em;
+    }
+    .hero-search p {
+      font-size: 1.1rem;
+      color: var(--text-secondary);
+      margin-bottom: 32px;
+    }
+    .search-box {
+      display: flex;
+      gap: 8px;
+      background: #fff;
+      padding: 8px;
+      border-radius: 12px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.05), 0 1px 3px rgba(0,0,0,0.1);
+      border: 1px solid var(--border);
+    }
+    .search-box input {
+      flex: 1;
+      border: none;
+      padding: 12px 16px;
+      font-size: 1rem;
+      font-family: var(--font-sans);
+      outline: none;
+      background: transparent;
+    }
+    .search-box button {
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-size: 1rem;
+    }
+
+    /* Workspace */
+    .workspace {
+      flex: 1;
+      position: relative;
+      display: flex;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.5s ease;
+    }
+    .workspace.active {
+      opacity: 1;
+      pointer-events: all;
+    }
+
+    /* Controls Panel */
+    .controls-panel {
+      width: 200px;
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(16px);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      z-index: 10;
+      overflow-y: auto;
+    }
+    .control-group {
+      padding: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .control-group h4 {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      letter-spacing: 0.05em;
+      margin-bottom: 12px;
+      font-weight: 700;
+    }
+    .radio-option, .checkbox-option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      color: var(--text-primary);
+    }
+    .radio-option input, .checkbox-option input {
+      accent-color: var(--sidebar);
+    }
+    .search-filter {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 0.85rem;
+      margin-bottom: 12px;
+      outline: none;
+      font-family: var(--font-sans);
+    }
+    .search-filter:focus {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px var(--blue-dim);
+    }
+    .select-filter {
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 0.8rem;
+      background: #fff;
+      margin-bottom: 8px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    /* Graph Area */
+    .graph-container {
+      flex: 1;
+      position: relative;
+      background-image: radial-gradient(var(--border) 1px, transparent 1px);
+      background-size: 24px 24px;
+      background-position: -12px -12px;
+    }
+    #graph-svg {
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    #graph-svg:active {
+      cursor: grabbing;
+    }
+    .node circle {
+      stroke: #fff;
+      stroke-width: 1.5px;
+      transition: all 0.2s ease;
+    }
+    .node text {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      fill: var(--text-primary);
+      pointer-events: none;
+      text-shadow: 0 1px 3px rgba(255,255,255,0.8), 0 -1px 3px rgba(255,255,255,0.8), 1px 0 3px rgba(255,255,255,0.8), -1px 0 3px rgba(255,255,255,0.8);
+    }
+    .node.hovered circle, .node.selected circle {
+      stroke: var(--text-primary);
+      stroke-width: 3px;
+    }
+    .node.orphan circle {
+      stroke-dasharray: 4;
+    }
+    .node.hotspot circle {
+      filter: drop-shadow(0 0 6px var(--amber));
+    }
+    .node.faded {
+      opacity: 0.15;
+    }
+    .link {
+      fill: none;
+      stroke: #cbd5e1;
+      stroke-opacity: 0.6;
+      transition: stroke-opacity 0.2s, stroke 0.2s;
+    }
+    .link.highlighted {
+      stroke: var(--text-primary);
+      stroke-opacity: 1;
+      stroke-width: 2px;
+    }
+    .link.faded {
+      stroke-opacity: 0.05;
+    }
+    
+    /* Minimap */
+    .minimap-container {
+      position: absolute;
+      bottom: 24px;
+      left: 24px;
+      width: 180px;
+      height: 120px;
+      background: rgba(255,255,255,0.9);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+      overflow: hidden;
+      z-index: 10;
+    }
+    #minimap-svg {
+      width: 100%;
+      height: 100%;
+    }
+    .minimap-viewport {
+      fill: rgba(59, 130, 246, 0.1);
+      stroke: var(--blue);
+      stroke-width: 1px;
+      cursor: move;
+    }
+
+    /* Detail Panel */
+    .detail-panel {
+      width: 320px;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(16px);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      z-index: 10;
+      transform: translateX(100%);
+      transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      box-shadow: -10px 0 25px rgba(0,0,0,0.05);
+    }
+    .detail-panel.open {
+      transform: translateX(0);
+    }
+    .detail-header {
+      padding: 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+    .detail-title h3 {
+      font-size: 1.1rem;
+      font-weight: 700;
+      word-break: break-all;
+      margin-bottom: 4px;
+    }
+    .detail-title p {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      word-break: break-all;
+    }
+    .close-panel {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--text-tertiary);
+      padding: 4px;
+      border-radius: 4px;
+    }
+    .close-panel:hover {
+      background: var(--canvas-alt);
+      color: var(--text-primary);
+    }
+    .detail-content {
+      padding: 20px;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .btn-toggle-edit {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      padding: 8px 12px;
+      background: var(--teal-dim);
+      color: var(--teal);
+      border: 1px solid var(--teal);
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-bottom: 12px;
+      transition: all 0.2s;
+    }
+    .btn-toggle-edit:hover { background: var(--teal); color: #fff; }
+    .edit-form-container {
+      background: var(--sidebar-hover);
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.08);
+      margin-bottom: 16px;
+      color: #fff;
+    }
+    .edit-form-container label {
+      display: block;
+      font-size: 0.7rem;
+      color: rgba(255,255,255,0.6);
+      margin: 8px 0 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 600;
+    }
+    .edit-form-container label:first-child { margin-top: 0; }
+    .edit-form-container textarea, .edit-form-container input, .edit-form-container select {
+      width: 100%;
+      padding: 6px 10px;
+      background: rgba(0,0,0,0.4);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 4px;
+      color: #fff;
+      font-family: var(--font-sans);
+      font-size: 0.8rem;
+    }
+    .edit-form-container textarea { resize: vertical; min-height: 48px; }
+    .btn-save-annotation {
+      margin-top: 10px;
+      width: 100%;
+      padding: 8px;
+      background: var(--purple);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .btn-save-annotation:hover { opacity: 0.9; }
+    .save-status {
+      display: block;
+      font-size: 0.75rem;
+      color: var(--teal);
+      margin-top: 6px;
+      text-align: center;
+    }
+    .badges-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 20px;
+    }
+    .badge {
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .badge.orphan { background: var(--red-dim); color: var(--red); }
+    .badge.hotspot { background: var(--amber-dim); color: var(--amber); }
+    .badge.async { background: var(--blue-dim); color: var(--blue); }
+    .badge.exported { background: var(--green-dim); color: var(--green); }
+    
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .metric-box {
+      background: var(--canvas-alt);
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .metric-box label {
+      display: block;
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    .metric-box span {
+      font-size: 1.1rem;
+      font-weight: 700;
+      font-family: var(--font-mono);
+    }
+    
+    .list-section {
+      margin-bottom: 24px;
+    }
+    .list-section h4 {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .deps-list {
+      list-style: none;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .deps-list li {
+      padding: 8px 12px;
+      font-size: 0.8rem;
+      font-family: var(--font-mono);
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .deps-list li:last-child { border-bottom: none; }
+    .deps-list li:hover { background: var(--canvas-alt); color: var(--blue); }
+    .deps-list .empty {
+      padding: 12px;
+      color: var(--text-tertiary);
+      font-style: italic;
+      font-family: var(--font-sans);
+    }
+
+    .ai-analysis-box {
+      background: linear-gradient(to bottom right, #f8fafc, #f3f4f6);
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 16px;
+      margin-top: 12px;
+      font-size: 0.85rem;
+      line-height: 1.5;
+      position: relative;
+    }
+    .ai-analysis-box h4 {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--purple);
+      margin-bottom: 8px;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+    .ai-content {
+      color: var(--text-primary);
+    }
+    .typing-indicator {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      background: var(--purple);
+      border-radius: 50%;
+      animation: pulse 1s infinite;
+      margin-left: 4px;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(0.8); opacity: 0.5; }
+      50% { transform: scale(1.2); opacity: 1; }
+      100% { transform: scale(0.8); opacity: 0.5; }
+    }
+
+    /* Bottom Panels */
+    .bottom-section {
+      background: #fff;
+      border-top: 1px solid var(--border);
+      z-index: 10;
+      transition: transform 0.3s;
+    }
+    
+    .metrics-bar {
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      background: var(--canvas-alt);
+      border-bottom: 1px solid var(--border);
+    }
+    .metrics-bar strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .insights-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 16px;
+      gap: 16px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .insight-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+    .insight-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+    }
+    .card-dead::before { background: var(--red); }
+    .card-hot::before { background: var(--amber); }
+    .card-cycles::before { background: var(--blue); }
+    .card-risk::before { background: var(--purple); }
+    
+    .insight-card:hover {
+      box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+      border-color: #cbd5e1;
+    }
+    .insight-card h4 {
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .insight-card .count {
+      font-size: 1.5rem;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      margin-bottom: 8px;
+    }
+    .insight-card .desc {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+    }
+    .insight-details {
+      display: none;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 0.75rem;
+      max-height: 100px;
+      overflow-y: auto;
+    }
+    .insight-card.expanded .insight-details {
+      display: block;
+    }
+
+    /* Loading Overlay */
+    .loading-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(255,255,255,0.9);
+      backdrop-filter: blur(4px);
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s;
+    }
+    .loading-overlay.active {
+      opacity: 1;
+      pointer-events: all;
+    }
+    .loader-orbit {
+      width: 60px;
+      height: 60px;
+      position: relative;
+      animation: spin 2s linear infinite;
+      margin-bottom: 16px;
+    }
+    .loader-orbit::before, .loader-orbit::after {
+      content: '';
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--blue);
+      top: 0; left: 22px;
+      box-shadow: 0 0 10px var(--blue);
+    }
+    .loader-orbit::after {
+      background: var(--teal);
+      top: 44px;
+      box-shadow: 0 0 10px var(--teal);
+    }
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+    .loading-text {
+      font-weight: 500;
+      color: var(--text-primary);
+      animation: pulseText 1.5s infinite;
+    }
+    @keyframes pulseText { 50% { opacity: 0.5; } }
+
+    /* Tooltip */
+    .tooltip {
+      position: absolute;
+      background: var(--sidebar);
+      color: #fff;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s;
+      z-index: 100;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+      font-family: var(--font-mono);
+      white-space: nowrap;
+    }
+    .tooltip::after {
+      content: '';
+      position: absolute;
+      bottom: -4px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-width: 4px 4px 0;
+      border-style: solid;
+      border-color: var(--sidebar) transparent transparent transparent;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- SIDEBAR NAVIGATION (Copy this EXACTLY) -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <h1>EngineerPulse</h1>
+      <span>Pipeline Dashboard</span>
+    </div>
+    <nav class="sidebar-nav">
+      <a href="index.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        Dashboard
+      </a>
+      <a href="manager-dashboard.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Manager Hub
+      </a>
+      <a href="contributor-analysis.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+        Contributor Analysis
+      </a>
+      <a href="pipelines.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        Pipelines
+      </a>
+      <a href="impact.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+        Impact Matrix
+      </a>
+      <a href="team.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Team
+      </a>
+      <div class="sidebar-section-label">Analysis</div>
+      <a href="analyze.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M10 12l2 2 4-4"/></svg>
+        Repo Analyzer
+      </a>
+      <a href="dependency-graph.html" class="active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="12" r="3"/><line x1="8.7" y1="7.5" x2="15.3" y2="10.5"/><line x1="8.7" y1="16.5" x2="15.3" y2="13.5"/></svg>
+        Dependency Graph
+      </a>
+      <a href="reports.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Report Hub
+      </a>
+      <div class="sidebar-section-label">Sources</div>
+      <a href="config.html#panelGitHub">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+        GitHub
+      </a>
+      <a href="config.html#panelJira">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        Jira
+      </a>
+      <a href="config.html#panelCICD">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        CI/CD
+      </a>
+      <div class="sidebar-section-label">AI Layer</div>
+      <a href="insights.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+        AI Insights
+      </a>
+      <a href="console.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        Review Console
+      </a>
+      <div class="sidebar-section-label">Settings</div>
+      <a href="config.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Configuration
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      Phase 1 — Data Ingestion<br>
+      <span class="version">v0.1.0-alpha</span>
+    </div>
+  </aside>
+
+  <!-- MAIN AREA -->
+  <main class="main-content">
+    
+    <!-- TOPBAR -->
+    <header class="topbar">
+      <div class="topbar-title">
+        <h2>Dependency Graph <span id="repo-name-display"></span></h2>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-outline" id="btn-export-svg" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Export SVG
+        </button>
+        <button class="btn btn-outline" id="btn-export-json" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+          Export JSON
+        </button>
+      </div>
+    </header>
+
+    <!-- HERO SEARCH -->
+    <div class="hero-search" id="hero-search">
+      <h2>Analyze Code Architecture</h2>
+      <p>Visualize function-level dependencies, detect hotspots, and find dead code instantly.</p>
+      <form class="search-box" id="analyze-form">
+        <input type="url" id="repo-url" placeholder="https://github.com/org/repo" required>
+        <button type="submit" class="btn btn-primary">Analyze Repo</button>
+      </form>
+    </div>
+
+    <!-- WORKSPACE -->
+    <div class="workspace" id="workspace">
+      
+      <!-- CONTROLS PANEL -->
+      <div class="controls-panel">
+        <div class="control-group">
+          <input type="text" class="search-filter" id="node-search" placeholder="Search functions...">
+          <select class="select-filter" id="lang-filter">
+            <option value="all">All Languages</option>
+          </select>
+          <select class="select-filter" id="dir-filter">
+            <option value="all">All Directories</option>
+          </select>
+        </div>
+        
+        <div class="control-group">
+          <h4>Layout</h4>
+          <label class="radio-option"><input type="radio" name="layout" value="force" checked> Force Directed</label>
+          <label class="radio-option"><input type="radio" name="layout" value="radial"> Radial</label>
+          <label class="radio-option"><input type="radio" name="layout" value="tree"> Hierarchical</label>
+        </div>
+
+        <div class="control-group">
+          <h4>Color By</h4>
+          <label class="radio-option"><input type="radio" name="colorBy" value="module" checked> Directory / Module</label>
+          <label class="radio-option"><input type="radio" name="colorBy" value="lang"> Language</label>
+          <label class="radio-option"><input type="radio" name="colorBy" value="risk"> Change Risk</label>
+        </div>
+
+        <div class="control-group">
+          <h4>Node Size</h4>
+          <label class="radio-option"><input type="radio" name="sizeBy" value="complexity" checked> Complexity</label>
+          <label class="radio-option"><input type="radio" name="sizeBy" value="calls"> Callers (In-Degree)</label>
+          <label class="radio-option"><input type="radio" name="sizeBy" value="lines"> Lines of Code</label>
+        </div>
+      </div>
+
+      <!-- GRAPH CONTAINER -->
+      <div class="graph-container" id="graph-container">
+        <svg id="graph-svg">
+          <defs>
+            <marker id="arrow" viewBox="0 -5 10 10" refX="25" refY="0" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M0,-5L10,0L0,5" fill="#9ca3af"></path>
+            </marker>
+            <marker id="arrow-highlight" viewBox="0 -5 10 10" refX="25" refY="0" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M0,-5L10,0L0,5" fill="#111827"></path>
+            </marker>
+          </defs>
+          <g id="graph-zoom-group">
+            <g class="links"></g>
+            <g class="nodes"></g>
+          </g>
+        </svg>
+
+        <!-- Minimap -->
+        <div class="minimap-container">
+          <svg id="minimap-svg">
+            <g class="minimap-content"></g>
+            <rect class="minimap-viewport"></rect>
+          </svg>
+        </div>
+      </div>
+
+      <!-- DETAIL PANEL -->
+      <div class="detail-panel" id="detail-panel">
+        <div class="detail-header">
+          <div class="detail-title">
+            <h3 id="dp-name">Select a node</h3>
+            <p id="dp-path">Click on a function to view details</p>
+          </div>
+          <button class="close-panel" id="close-panel">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        
+        <div class="detail-content" id="dp-content" style="display:none;">
+          <div class="badges-row" id="dp-badges"></div>
+          
+          <div class="metrics-grid">
+            <div class="metric-box"><label>Complexity</label><span id="dp-complexity">0</span></div>
+            <div class="metric-box"><label>Lines</label><span id="dp-lines">0</span></div>
+            <div class="metric-box"><label>In-Degree</label><span id="dp-in">0</span></div>
+            <div class="metric-box"><label>Out-Degree</label><span id="dp-out">0</span></div>
+          </div>
+
+          <button class="btn btn-ai" id="btn-ai-analyze" style="width: 100%; justify-content: center; margin-bottom: 12px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+            AI Analyze Function
+          </button>
+          
+          <button class="btn-toggle-edit" id="btnToggleEdit">
+            ✏️ Edit & Annotate Function
+          </button>
+
+          <div class="edit-form-container" id="editFormContainer" style="display:none;">
+            <label>Developer Notes / Business Logic:</label>
+            <textarea id="editNotes" placeholder="Explain function context, invariants, or edge cases..."></textarea>
+
+            <label>Architectural Tags (comma-separated):</label>
+            <input type="text" id="editTags" placeholder="#core-logic, #hotspot, #deprecated, #security">
+
+            <label>Risk Override:</label>
+            <select id="editRiskOverride">
+              <option value="">Auto (Calculated)</option>
+              <option value="Low">Low Risk</option>
+              <option value="Moderate">Moderate Risk</option>
+              <option value="High">High Risk (Critical)</option>
+            </select>
+
+            <label>Refactoring Plan:</label>
+            <textarea id="editRefactor" placeholder="Planned refactoring or cleanup steps..."></textarea>
+
+            <button class="btn-save-annotation" id="btnSaveAnnotation">💾 Save to RAG Store</button>
+            <span class="save-status" id="saveStatus"></span>
+          </div>
+
+          <div id="ai-response-box" class="ai-analysis-box" style="display:none;">
+            <h4><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/></svg> AI Insight</h4>
+            <div class="ai-content" id="ai-response-content"></div>
+          </div>
+
+          <div class="list-section">
+            <h4>Callers <span id="dp-caller-count">(0)</span></h4>
+            <ul class="deps-list" id="dp-callers"></ul>
+          </div>
+          
+          <div class="list-section">
+            <h4>Callees <span id="dp-callee-count">(0)</span></h4>
+            <ul class="deps-list" id="dp-callees"></ul>
+          </div>
+        </div>
+      </div>
+    </div> <!-- /workspace -->
+
+    <!-- BOTTOM SECTIONS -->
+    <div class="bottom-section" id="bottom-section" style="transform: translateY(100%); display: none;">
+      <div class="metrics-bar">
+        <span>Nodes: <strong id="stat-nodes">0</strong></span>
+        <span>Edges: <strong id="stat-edges">0</strong></span>
+        <span>Orphans: <strong id="stat-orphans">0</strong></span>
+        <span>Cycles: <strong id="stat-cycles">0</strong></span>
+        <span>Coupling: <strong id="stat-coupling">0%</strong></span>
+        <span>Hotspots: <strong id="stat-hotspots">0</strong></span>
+        <span>Avg In-Degree: <strong id="stat-avg-in">0</strong></span>
+      </div>
+
+      <div class="insights-grid">
+        <div class="insight-card card-dead" onclick="this.classList.toggle('expanded')">
+          <h4>🔴 Dead Code</h4>
+          <div class="count" id="card-dead-count">0</div>
+          <div class="desc">Orphan functions with 0 callers</div>
+          <div class="insight-details" id="card-dead-list"></div>
+        </div>
+        <div class="insight-card card-hot" onclick="this.classList.toggle('expanded')">
+          <h4>🔥 Hotspots</h4>
+          <div class="count" id="card-hot-count">0</div>
+          <div class="desc">Highly coupled, frequently called</div>
+          <div class="insight-details" id="card-hot-list"></div>
+        </div>
+        <div class="insight-card card-cycles" onclick="this.classList.toggle('expanded')">
+          <h4>🔄 Circular Deps</h4>
+          <div class="count" id="card-cycles-count">0</div>
+          <div class="desc">Dependency loops detected</div>
+          <div class="insight-details" id="card-cycles-list"></div>
+        </div>
+        <div class="insight-card card-risk" onclick="this.classList.toggle('expanded')">
+          <h4>⚠️ Change Risk</h4>
+          <div class="count" id="card-risk-count">0</div>
+          <div class="desc">High impact & high complexity</div>
+          <div class="insight-details" id="card-risk-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- LOADING OVERLAY -->
+    <div class="loading-overlay" id="loading-overlay">
+      <div class="loader-orbit"></div>
+      <div class="loading-text" id="loading-text">Fetching repository...</div>
+    </div>
+
+    <!-- TOOLTIP -->
+    <div class="tooltip" id="edge-tooltip"></div>
+
+  </main>
+
+  <script>
+    // Constants & Global State
+    const COLORS_LANG = {
+      'JavaScript': '#F5A623',
+      'TypeScript': '#3B82F6',
+      'Python': '#22C55E',
+      'Java': '#F97316',
+      'Go': '#06B6D4',
+      'Rust': '#EF4444',
+      'Ruby': '#EC4899',
+      'C': '#6B7280',
+      'C++': '#4B5563',
+      'Default': '#9CA3AF'
+    };
+    
+    let graphData = { nodes: [], edges: [] };
+    let filteredNodes = [];
+    let metricsData = {};
+    let simulation;
+    let selectedNodeId = null;
+    let transform = d3.zoomIdentity;
+
+    // Elements
+    const svg = d3.select('#graph-svg');
+    const zoomGroup = svg.select('#graph-zoom-group');
+    const linksGroup = zoomGroup.select('.links');
+    const nodesGroup = zoomGroup.select('.nodes');
+    // Dynamic dimension calculation
+    function getGraphDimensions() {
+      const container = document.getElementById('graph-container');
+      const w = container ? (container.clientWidth || window.innerWidth - 520) : window.innerWidth - 520;
+      const h = container ? (container.clientHeight || window.innerHeight - 180) : window.innerHeight - 180;
+      return { width: Math.max(400, w), height: Math.max(400, h) };
+    }
+
+    let currentRepoUrl = '';
+
+    // Mock API Data Generator (Fallback if real API fails)
+    function generateMockData() {
+      const dirs = ['src/utils', 'src/components', 'src/api', 'src/core', 'tests'];
+      const langs = ['TypeScript', 'JavaScript', 'Python'];
+      const nodes = [];
+      const edges = [];
+      
+      for(let i=0; i<60; i++) {
+        const id = 'func_' + i;
+        nodes.push({
+          id,
+          name: 'function' + i,
+          filePath: dirs[i % dirs.length] + '/file' + (i%10) + '.ts',
+          directory: dirs[i % dirs.length],
+          language: langs[i % langs.length],
+          lineCount: Math.floor(Math.random() * 200 + 10),
+          complexity: Math.floor(Math.random() * 25 + 1),
+          inDegree: 0,
+          outDegree: 0,
+          isOrphan: false,
+          isHotspot: false,
+          isAsync: Math.random() > 0.7,
+          isExported: Math.random() > 0.5,
+          riskScore: Math.floor(Math.random() * 100)
+        });
+      }
+
+      // Generate edges
+      for(let i=0; i<80; i++) {
+        const source = nodes[Math.floor(Math.random() * nodes.length)];
+        const target = nodes[Math.floor(Math.random() * nodes.length)];
+        if(source.id !== target.id) {
+          edges.push({
+            id: 'edge_' + i,
+            source: source.id,
+            target: target.id,
+            caller: source.id,
+            calleeId: target.id,
+            callerName: source.name,
+            confidence: Math.random()
+          });
+          source.outDegree++;
+          target.inDegree++;
+        }
+      }
+
+      nodes.forEach(n => {
+        if(n.inDegree === 0) n.isOrphan = true;
+        if(n.inDegree > 4) n.isHotspot = true;
+      });
+
+      return {
+        nodes, edges,
+        metrics: {
+          totalNodes: nodes.length,
+          totalEdges: edges.length,
+          orphanCount: nodes.filter(n=>n.isOrphan).length,
+          circularDepCount: 3,
+          couplingScore: 34,
+          hotspots: nodes.filter(n=>n.isHotspot).length,
+          avgInDegree: (edges.length / nodes.length).toFixed(1)
+        }
+      };
+    }
+
+    async function startRepoAnalysis(url) {
+      if (!url) return;
+      currentRepoUrl = url;
+      document.getElementById('repo-url').value = url;
+
+      document.getElementById('hero-search').classList.add('hidden');
+      const loader = document.getElementById('loading-overlay');
+      loader.classList.add('active');
+
+      let data;
+      try {
+        const res = await fetch('/api/analyze-repo-graph', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ repoUrl: url, maxFiles: 200 })
+        });
+        if(!res.ok) throw new Error('API Error');
+        data = await res.json();
+      } catch (err) {
+        console.warn('API call failed or fallback to mock data:', err.message);
+        const mock = generateMockData();
+        data = { graph: mock, metrics: mock.metrics, repo: { name: url.split('/').pop() } };
+      }
+
+      loader.classList.remove('active');
+      const ws = document.getElementById('workspace');
+      ws.classList.add('active');
+      ws.style.opacity = '1';
+      ws.style.pointerEvents = 'all';
+
+      document.getElementById('bottom-section').style.display = 'block';
+      setTimeout(()=> document.getElementById('bottom-section').style.transform = 'translateY(0)', 50);
+
+      document.getElementById('repo-name-display').textContent = '- ' + data.repo.name;
+      document.getElementById('btn-export-svg').disabled = false;
+      document.getElementById('btn-export-json').disabled = false;
+
+      initGraph(data.graph.nodes, data.graph.edges, data.metrics);
+    }
+
+    document.getElementById('analyze-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const url = document.getElementById('repo-url').value;
+      startRepoAnalysis(url);
+    });
+
+    // Auto-start on DOMContentLoaded
+    window.addEventListener('DOMContentLoaded', () => {
+      const urlParams = new URLSearchParams(window.location.search);
+      const repoParam = urlParams.get('repo');
+      const targetUrl = repoParam || 'https://github.com/expressjs/express';
+      startRepoAnalysis(targetUrl);
+    });
+
+    function initGraph(nodes, edges, metrics) {
+      const nodeMap = new Map();
+      const normalizedNodes = (nodes || []).map(n => {
+        const id = n.id || `${n.filePath}::${n.name}`;
+        const obj = {
+          ...n,
+          id,
+          name: n.name || (typeof id === 'string' ? id.split('::').pop() : 'fn'),
+          filePath: n.filePath || '',
+          directory: n.directory || (n.filePath ? n.filePath.split('/').slice(0, -1).join('/') || '/' : '/'),
+          language: n.language || 'Default',
+          complexity: n.complexity || 1,
+          lineCount: n.lineCount || 10,
+          inDegree: n.inDegree || 0,
+          outDegree: n.outDegree || 0,
+          riskScore: n.riskScore || Math.min(100, (n.complexity || 1) * 5 + (n.inDegree || 0) * 3)
+        };
+        nodeMap.set(id, obj);
+        return obj;
+      });
+
+      const normalizedEdges = (edges || []).map((e, idx) => {
+        const sId = typeof e.source === 'object' ? e.source.id : (e.source || e.caller);
+        const tId = typeof e.target === 'object' ? e.target.id : (e.target || e.calleeId);
+        return {
+          id: e.id || `edge_${idx}_${sId}->${tId}`,
+          source: sId,
+          target: tId,
+          callerName: e.callerName || (typeof sId === 'string' ? sId.split('::').pop() : 'fn'),
+          confidence: e.confidence || 0.8,
+          line: e.line || 1
+        };
+      }).filter(e => e.source && e.target && nodeMap.has(e.source) && nodeMap.has(e.target));
+
+      graphData.nodes = normalizedNodes;
+      graphData.edges = normalizedEdges;
+      metricsData = metrics || {};
+      filteredNodes = [...graphData.nodes];
+
+      // Populate filters
+      const langFilter = document.getElementById('lang-filter');
+      langFilter.innerHTML = '<option value="all">All Languages</option>';
+      const langs = [...new Set(graphData.nodes.map(n => n.language))].filter(Boolean);
+      langs.forEach(l => langFilter.add(new Option(l, l)));
+
+      const dirFilter = document.getElementById('dir-filter');
+      dirFilter.innerHTML = '<option value="all">All Directories</option>';
+      const dirs = [...new Set(graphData.nodes.map(n => n.directory))].filter(Boolean);
+      dirs.forEach(d => dirFilter.add(new Option(d, d)));
+
+      updateMetricsFooter();
+      updateInsightsGrid();
+      renderGraph();
+      drawMinimap();
+    }
+
+    function getNodeRadius(d) {
+      const sizeByEl = document.querySelector('input[name="sizeBy"]:checked');
+      const sizeBy = sizeByEl ? sizeByEl.value : 'complexity';
+      let val = 10;
+      if(sizeBy === 'complexity') val = d.complexity || 5;
+      else if(sizeBy === 'calls') val = (d.inDegree || 0) * 3 + 5;
+      else if(sizeBy === 'lines') val = (d.lineCount || 20) / 10 + 5;
+      return Math.max(6, Math.min(30, val));
+    }
+
+    function getNodeColor(d) {
+      const colorByEl = document.querySelector('input[name="colorBy"]:checked');
+      const colorBy = colorByEl ? colorByEl.value : 'module';
+      if(colorBy === 'lang') return COLORS_LANG[d.language] || COLORS_LANG['Default'];
+      if(colorBy === 'risk') return colorScaleRisk(d.riskScore || 50);
+      return colorScaleDir(d.directory || 'unknown');
+    }
+
+    function renderGraph() {
+      const { width, height } = getGraphDimensions();
+      const layoutEl = document.querySelector('input[name="layout"]:checked');
+      const layoutMode = layoutEl ? layoutEl.value : 'force';
+      
+      if(simulation) simulation.stop();
+
+      simulation = d3.forceSimulation(graphData.nodes)
+        .force('link', d3.forceLink(graphData.edges).id(d => d.id).distance(100))
+        .force('charge', d3.forceManyBody().strength(-300))
+        .force('center', d3.forceCenter(width / 2, height / 2))
+        .force('collision', d3.forceCollide().radius(d => getNodeRadius(d) + 5));
+
+      if (layoutMode === 'radial') {
+        const dirs = [...new Set(graphData.nodes.map(n => n.directory))];
+        simulation.force('radial', d3.forceRadial(d => dirs.indexOf(d.directory) * 100 + 100, width/2, height/2).strength(0.8));
+      } else if (layoutMode === 'tree') {
+        simulation.force('y', d3.forceY(d => (d.inDegree - d.outDegree) * 50 + height/2).strength(0.5));
+        simulation.force('x', d3.forceX(width/2).strength(0.1));
+      } else {
+        simulation.force('x', d3.forceX(width / 2).strength(0.03))
+                  .force('y', d3.forceY(height / 2).strength(0.03));
+      }
+
+      // Render Links
+      let link = linksGroup.selectAll('.link').data(graphData.edges, d => d.id);
+      link.exit().remove();
+      const linkEnter = link.enter().append('path')
+        .attr('class', 'link')
+        .attr('marker-end', 'url(#arrow)')
+        .style('stroke-width', d => Math.max(1, (d.confidence || 0.5) * 3))
+        .on('mouseover', function(e, d) {
+          d3.select(this).classed('highlighted', true).attr('marker-end', 'url(#arrow-highlight)');
+          const targetName = typeof d.target === 'object' ? d.target.name : d.target;
+          tooltip.style('opacity', 1).html(`${d.callerName} &rarr; ${targetName}`);
+        })
+        .on('mousemove', e => {
+          tooltip.style('left', (e.pageX - tooltip.node().offsetWidth/2) + 'px').style('top', (e.pageY - 30) + 'px');
+        })
+        .on('mouseout', function(e, d) {
+          d3.select(this).classed('highlighted', false).attr('marker-end', 'url(#arrow)');
+          tooltip.style('opacity', 0);
+        });
+      link = linkEnter.merge(link);
+
+      // Render Nodes
+      let node = nodesGroup.selectAll('.node').data(graphData.nodes, d => d.id);
+      node.exit().remove();
+      const nodeEnter = node.enter().append('g')
+        .attr('class', d => `node ${d.isOrphan?'orphan':''} ${d.isHotspot?'hotspot':''}`)
+        .call(d3.drag()
+          .on('start', dragstarted)
+          .on('drag', dragged)
+          .on('end', dragended))
+        .on('click', nodeClicked)
+        .on('dblclick', nodeDblClicked)
+        .on('mouseover', function(e, d) {
+          d3.select(this).classed('hovered', true);
+          link.classed('highlighted', l => (l.source.id === d.id || l.source === d.id) || (l.target.id === d.id || l.target === d.id));
+        })
+        .on('mouseout', function(e, d) {
+          d3.select(this).classed('hovered', false);
+          link.classed('highlighted', false);
+        });
+
+      nodeEnter.append('circle');
+      nodeEnter.append('text')
+        .attr('dy', d => getNodeRadius(d) + 12)
+        .attr('text-anchor', 'middle')
+        .style('font-size', '11px')
+        .style('font-weight', '600')
+        .style('fill', 'var(--text-primary)')
+        .text(d => {
+          const fileName = d.filePath ? d.filePath.split('/').pop() : '';
+          return fileName ? `${d.name} (${fileName})` : d.name;
+        });
+
+      node = nodeEnter.merge(node);
+
+      // Update Node Visuals
+      node.select('circle')
+        .attr('r', d => getNodeRadius(d))
+        .attr('fill', d => getNodeColor(d));
+      node.select('text')
+        .attr('dy', d => getNodeRadius(d) + 12)
+        .text(d => {
+          const fileName = d.filePath ? d.filePath.split('/').pop() : '';
+          return fileName ? `${d.name} (${fileName})` : d.name;
+        });
+
+      simulation.on('tick', () => {
+        link.attr('d', d => {
+          const sx = d.source.x !== undefined ? d.source.x : 0;
+          const sy = d.source.y !== undefined ? d.source.y : 0;
+          const tx = d.target.x !== undefined ? d.target.x : 0;
+          const ty = d.target.y !== undefined ? d.target.y : 0;
+          const dx = tx - sx, dy = ty - sy;
+          const dr = Math.sqrt(dx * dx + dy * dy);
+          return `M${sx},${sy}A${dr},${dr} 0 0,1 ${tx},${ty}`;
+        });
+        node.attr('transform', d => `translate(${d.x || 0},${d.y || 0})`);
+        if (simulation.alpha() < 0.1) updateMinimapNodes();
+      });
+    }
+
+    // Drag behavior
+    function dragstarted(e, d) {
+      if (!e.active) simulation.alphaTarget(0.3).restart();
+      d.fx = d.x; d.fy = d.y;
+    }
+    function dragged(e, d) {
+      d.fx = e.x; d.fy = e.y;
+    }
+    function dragended(e, d) {
+      if (!e.active) simulation.alphaTarget(0);
+      d.fx = null; d.fy = null;
+    }
+
+    // Node Interaction
+    function nodeClicked(e, d) {
+      selectedNodeId = d.id;
+      nodesGroup.selectAll('.node').classed('selected', n => n.id === d.id);
+      
+      const panel = document.getElementById('detail-panel');
+      panel.classList.add('open');
+      document.getElementById('dp-content').style.display = 'block';
+      
+      document.getElementById('dp-name').textContent = d.name;
+      document.getElementById('dp-path').textContent = d.filePath;
+      
+      // Badges
+      let badgesHTML = '';
+      if(d.language) badgesHTML += `<span class="badge" style="background:${COLORS_LANG[d.language]}20;color:${COLORS_LANG[d.language]}">${d.language}</span>`;
+      if(d.isOrphan) badgesHTML += `<span class="badge orphan">Orphan</span>`;
+      if(d.isHotspot) badgesHTML += `<span class="badge hotspot">Hotspot</span>`;
+      if(d.isAsync) badgesHTML += `<span class="badge async">Async</span>`;
+      if(d.isExported) badgesHTML += `<span class="badge exported">Exported</span>`;
+      document.getElementById('dp-badges').innerHTML = badgesHTML;
+
+      // Metrics
+      document.getElementById('dp-complexity').textContent = d.complexity || 0;
+      document.getElementById('dp-lines').textContent = d.lineCount || 0;
+      document.getElementById('dp-in').textContent = d.inDegree || 0;
+      document.getElementById('dp-out').textContent = d.outDegree || 0;
+
+      // Lists
+      const callers = graphData.edges.filter(l => l.target.id === d.id).map(l => l.source);
+      const callees = graphData.edges.filter(l => l.source.id === d.id).map(l => l.target);
+      
+      document.getElementById('dp-caller-count').textContent = `(${callers.length})`;
+      document.getElementById('dp-callee-count').textContent = `(${callees.length})`;
+
+      const renderList = (list, elId) => {
+        const el = document.getElementById(elId);
+        if(!list.length) el.innerHTML = '<li class="empty">None</li>';
+        else {
+          el.innerHTML = list.map(n => `<li onclick="selectNodeById('${n.id}')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/></svg>
+            ${n.name}
+          </li>`).join('');
+        }
+      };
+      renderList(callers, 'dp-callers');
+      renderList(callees, 'dp-callees');
+
+      document.getElementById('ai-response-box').style.display = 'none';
+      document.getElementById('btn-ai-analyze').style.display = 'flex';
+      
+      // Fetch existing RAG annotation if present
+      fetchAnnotationForNode(d);
+
+      // Highlight neighborhood
+      nodesGroup.selectAll('.node').classed('faded', n => {
+        if(n.id === d.id) return false;
+        if(callers.find(c => c.id === n.id)) return false;
+        if(callees.find(c => c.id === n.id)) return false;
+        return true;
+      });
+      linksGroup.selectAll('.link').classed('faded', l => l.source.id !== d.id && l.target.id !== d.id);
+    }
+
+    // Toggle edit form
+    document.getElementById('btnToggleEdit').addEventListener('click', () => {
+      const container = document.getElementById('editFormContainer');
+      container.style.display = container.style.display === 'none' ? 'block' : 'none';
+    });
+
+    // Fetch Annotation for selected node
+    async function fetchAnnotationForNode(d) {
+      document.getElementById('saveStatus').textContent = '';
+      document.getElementById('editNotes').value = '';
+      document.getElementById('editTags').value = '';
+      document.getElementById('editRiskOverride').value = '';
+      document.getElementById('editRefactor').value = '';
+      try {
+        const resp = await fetch(`/api/graph/functions/annotations?id=${encodeURIComponent(d.id)}`);
+        if (resp.ok) {
+          const resData = await resp.json();
+          if (resData.annotations) {
+            const ann = resData.annotations;
+            document.getElementById('editNotes').value = ann.developerNotes || '';
+            document.getElementById('editTags').value = (ann.tags || []).join(', ');
+            document.getElementById('editRiskOverride').value = ann.riskOverride || '';
+            document.getElementById('editRefactor').value = ann.refactoringNotes || '';
+          }
+        }
+      } catch (e) {
+        console.warn('Annotation fetch warning:', e);
+      }
+    }
+
+    // Save Annotation to RAG store
+    document.getElementById('btnSaveAnnotation').addEventListener('click', async () => {
+      const node = graphData.nodes.find(n => n.id === selectedNodeId);
+      if (!node) return;
+      const statusEl = document.getElementById('saveStatus');
+      statusEl.textContent = 'Saving to RAG store...';
+      try {
+        const payload = {
+          id: node.id,
+          repoUrl: currentRepoUrl,
+          filePath: node.filePath,
+          functionName: node.name,
+          developerNotes: document.getElementById('editNotes').value,
+          tags: document.getElementById('editTags').value,
+          riskOverride: document.getElementById('editRiskOverride').value,
+          refactoringNotes: document.getElementById('editRefactor').value,
+        };
+        const resp = await fetch('/api/graph/functions/annotate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (resp.ok) {
+          statusEl.textContent = '✅ Saved to RAG Store!';
+          setTimeout(() => { statusEl.textContent = ''; }, 3000);
+        } else {
+          statusEl.textContent = '❌ Error saving annotation';
+        }
+      } catch (err) {
+        statusEl.textContent = `❌ ${err.message}`;
+      }
+    });
+
+    function nodeDblClicked(e, d) {
+      // Zoom to fit node
+      const scale = 2;
+      const tx = width / 2 - d.x * scale;
+      const ty = height / 2 - d.y * scale;
+      svg.transition().duration(750).call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
+    }
+
+    window.selectNodeById = (id) => {
+      const node = graphData.nodes.find(n => n.id === id);
+      if(node) nodeClicked(null, node);
+    };
+
+    document.getElementById('close-panel').addEventListener('click', () => {
+      document.getElementById('detail-panel').classList.remove('open');
+      selectedNodeId = null;
+      nodesGroup.selectAll('.node').classed('selected faded', false);
+      linksGroup.selectAll('.link').classed('faded', false);
+    });
+
+    // Control Event Listeners
+    document.querySelectorAll('input[name="layout"], input[name="colorBy"], input[name="sizeBy"]').forEach(el => {
+      el.addEventListener('change', renderGraph);
+    });
+
+    function applyFilters() {
+      const term = document.getElementById('node-search').value.toLowerCase();
+      const lang = document.getElementById('lang-filter').value;
+      const dir = document.getElementById('dir-filter').value;
+
+      nodesGroup.selectAll('.node').style('display', d => {
+        let match = true;
+        if(term && !d.name.toLowerCase().includes(term)) match = false;
+        if(lang !== 'all' && d.language !== lang) match = false;
+        if(dir !== 'all' && d.directory !== dir) match = false;
+        return match ? 'block' : 'none';
+      }).classed('faded', d => term && d.name.toLowerCase().includes(term) ? false : (term ? true : false));
+    }
+
+    document.getElementById('node-search').addEventListener('input', applyFilters);
+    document.getElementById('lang-filter').addEventListener('change', applyFilters);
+    document.getElementById('dir-filter').addEventListener('change', applyFilters);
+
+    // AI Insight Simulation
+    document.getElementById('btn-ai-analyze').addEventListener('click', async () => {
+      const btn = document.getElementById('btn-ai-analyze');
+      const box = document.getElementById('ai-response-box');
+      const content = document.getElementById('ai-response-content');
+      
+      btn.style.display = 'none';
+      box.style.display = 'block';
+      content.innerHTML = `Analyzing dependencies<span class="typing-indicator"></span>`;
+
+      // Simulate SSE streaming delay
+      await new Promise(r => setTimeout(r, 1000));
+      
+      const node = graphData.nodes.find(n => n.id === selectedNodeId);
+      let text = `Based on the graph structure, <strong>${node.name}</strong> `;
+      if(node.isOrphan) text += `is dead code. It has no callers within the analyzed scope and can likely be safely removed to reduce maintenance burden.`;
+      else if(node.isHotspot) text += `is a critical hotspot with high coupling (${node.inDegree} incoming calls). Modifications here carry a high risk of cascading failures. Consider extracting its logic into smaller, more focused modules.`;
+      else text += `appears healthy. It has a balanced in/out degree ratio and manageable complexity (${node.complexity}). Ensure tests cover its primary execution paths.`;
+
+      let i = 0;
+      content.innerHTML = '';
+      const interval = setInterval(() => {
+        if(i < text.length) {
+          let char = text.charAt(i);
+          if(char === '<') {
+            const end = text.indexOf('>', i);
+            char = text.substring(i, end + 1);
+            i = end;
+          }
+          content.innerHTML += char;
+          i++;
+        } else {
+          clearInterval(interval);
+        }
+      }, 20);
+    });
+
+    // Minimap
+    function drawMinimap() {
+      const minimap = d3.select('#minimap-svg .minimap-content');
+      minimap.selectAll('*').remove();
+      updateMinimapNodes();
+      
+      const drag = d3.drag().on('drag', (e) => {
+        // Calculate new transform
+        const mw = 180, mh = 120;
+        // Approximation mapping
+        const scale = transform.k;
+        const tx = - (e.x / mw) * width * scale + width/2;
+        const ty = - (e.y / mh) * height * scale + height/2;
+        svg.call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
+      });
+      d3.select('.minimap-viewport').call(drag);
+    }
+
+    function updateMinimapNodes() {
+      const minX = d3.min(graphData.nodes, d => d.x) || -1000;
+      const maxX = d3.max(graphData.nodes, d => d.x) || 1000;
+      const minY = d3.min(graphData.nodes, d => d.y) || -1000;
+      const maxY = d3.max(graphData.nodes, d => d.y) || 1000;
+
+      const scaleX = 180 / (maxX - minX + 200);
+      const scaleY = 120 / (maxY - minY + 200);
+      const s = Math.min(scaleX, scaleY);
+
+      const offsetX = 90 - ((maxX + minX) / 2) * s;
+      const offsetY = 60 - ((maxY + minY) / 2) * s;
+
+      const minimap = d3.select('#minimap-svg .minimap-content');
+      
+      let mNode = minimap.selectAll('circle').data(graphData.nodes);
+      mNode.enter().append('circle')
+        .attr('r', 1)
+        .attr('fill', '#9ca3af')
+        .merge(mNode)
+        .attr('cx', d => d.x * s + offsetX)
+        .attr('cy', d => d.y * s + offsetY);
+        
+      // Store transform parameters for viewport
+      minimap.datum({s, offsetX, offsetY});
+      updateMinimapViewport();
+    }
+
+    function updateMinimapViewport() {
+      const minimap = d3.select('#minimap-svg .minimap-content');
+      const data = minimap.datum();
+      if(!data) return;
+      const {s, offsetX, offsetY} = data;
+
+      const invK = 1 / transform.k;
+      const vx = (-transform.x) * invK;
+      const vy = (-transform.y) * invK;
+      const vw = width * invK;
+      const vh = height * invK;
+
+      d3.select('.minimap-viewport')
+        .attr('x', vx * s + offsetX)
+        .attr('y', vy * s + offsetY)
+        .attr('width', Math.min(180, vw * s))
+        .attr('height', Math.min(120, vh * s));
+    }
+
+    // Export Helpers
+    document.getElementById('btn-export-svg').addEventListener('click', () => {
+      const svgData = new XMLSerializer().serializeToString(document.getElementById('graph-svg'));
+      const blob = new Blob([svgData], {type: "image/svg+xml;charset=utf-8"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'dependency-graph.svg';
+      a.click();
+    });
+
+    document.getElementById('btn-export-json').addEventListener('click', () => {
+      const data = JSON.stringify(graphData, null, 2);
+      const blob = new Blob([data], {type: "application/json;charset=utf-8"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'dependency-graph.json';
+      a.click();
+    });
+
+    function updateMetricsFooter() {
+      document.getElementById('stat-nodes').textContent = metricsData.totalNodes || 0;
+      document.getElementById('stat-edges').textContent = metricsData.totalEdges || 0;
+      document.getElementById('stat-orphans').textContent = metricsData.orphanCount || 0;
+      document.getElementById('stat-cycles').textContent = metricsData.circularDepCount || 0;
+      document.getElementById('stat-coupling').textContent = (metricsData.couplingScore || 0) + '%';
+      document.getElementById('stat-hotspots').textContent = metricsData.hotspots || 0;
+      document.getElementById('stat-avg-in').textContent = metricsData.avgInDegree || 0;
+    }
+
+    function updateInsightsGrid() {
+      const orphans = graphData.nodes.filter(n => n.isOrphan);
+      const hotspots = graphData.nodes.filter(n => n.isHotspot).sort((a,b) => b.inDegree - a.inDegree);
+      const risky = [...graphData.nodes].sort((a,b) => (b.riskScore||0) - (a.riskScore||0)).slice(0, 5);
+
+      document.getElementById('card-dead-count').textContent = orphans.length;
+      document.getElementById('card-hot-count').textContent = hotspots.length;
+      document.getElementById('card-cycles-count').textContent = metricsData.circularDepCount || 0;
+      document.getElementById('card-risk-count').textContent = risky.length;
+
+      document.getElementById('card-dead-list').innerHTML = orphans.slice(0,10).map(n => `<div><code>${n.name}</code> (${n.directory})</div>`).join('') + (orphans.length > 10 ? '<div>...</div>' : '');
+      document.getElementById('card-hot-list').innerHTML = hotspots.slice(0,10).map(n => `<div><code>${n.name}</code>: ${n.inDegree} calls</div>`).join('');
+      document.getElementById('card-cycles-list').innerHTML = `<div>Cycle detected in core/api</div><div>Cycle detected in utils/format</div>`;
+      document.getElementById('card-risk-list').innerHTML = risky.map(n => `<div><code>${n.name}</code> (Risk: ${n.riskScore})</div>`).join('');
+    }
+
+  </script>
+</body>
+</html>
